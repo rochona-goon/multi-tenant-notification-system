@@ -1,5 +1,7 @@
 package io.github.rochona.deliveryworker.notification.service;
 
+import io.github.rochona.deliveryworker.notification.enums.DeliveryOutcomeStatus;
+
 public interface NotificationDeliveryService {
-    void deliver(Long notificationId);
+    DeliveryOutcomeStatus deliver(Long notificationId);
 }
