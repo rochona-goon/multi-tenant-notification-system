@@ -49,6 +49,9 @@ public class NotificationAttempt {
     @Column(name = "attempted_at", nullable = false, updatable = false)
     private Instant attemptedAt;
 
+    @Column(name = "completed_at")
+    private Instant completedAt;
+
     @PrePersist
     protected void onCreate() {
         attemptedAt = Instant.now();
