@@ -15,30 +15,35 @@ public class OutboxEventStatusService {
     private final OutboxEventRepository outboxEventRepository;
 
     @Transactional
-    public void markAsPublished(Long eventId) {
-        var event = outboxEventRepository.findById(eventId)
-                .orElseThrow(() ->
-                        new IllegalStateException("Outbox event not found: " + eventId));
+    public boolean markAsPublished(Long eventId, Instant claimedUntil, int claimAttemptCount) {
 
-        event.setStatus(OutboxEventStatus.PUBLISHED);
-        event.setPublishedAt(Instant.now());
-        event.setLockedUntil(null);
-        event.setLastError(null);
+        int updated = outboxEventRepository.markAsPublishedIfClaimOwned(
+                eventId, claimedUntil, claimAttemptCount, Instant.now());
+
+        return updated == 1;
     }
 
     @Transactional
-    public void scheduleRetry(Long eventId, String errorMessage) {
-        var event = outboxEventRepository.findById(eventId)
-                .orElseThrow(() ->
-                        new IllegalStateException("Outbox event not found: " + eventId));
+    public boolean scheduleRetry(Long eventId, Instant claimedUntil, int claimAttemptCount, String errorMessage) {
+
+        var optionalEvent = outboxEventRepository.findById(eventId);
+
+        if (optionalEvent.isEmpty()) {
+            return false;
+        }
+
+        var event = optionalEvent.get();
 
         // Exponential backoff: 5, 10, 20, 40... seconds, capped at 15 minutes.
         long exponent = Math.min(Math.max(event.getPublishAttemptCount() - 1, 0), 8);
         long delaySeconds = Math.min(5L * (1L << exponent), 900L);
 
-        event.setStatus(OutboxEventStatus.PENDING);
-        event.setNextAttemptAt(Instant.now().plusSeconds(delaySeconds));
-        event.setLockedUntil(null);
-        event.setLastError(errorMessage);
+        Instant now = Instant.now();
+        Instant nextAttemptAt = now.plusSeconds(delaySeconds);
+
+        int updated = outboxEventRepository.scheduleRetryIfClaimOwned(
+                eventId, claimedUntil, claimAttemptCount, now, nextAttemptAt, errorMessage);
+
+        return updated == 1;
     }
 }

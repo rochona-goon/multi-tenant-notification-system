@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 @Service
@@ -32,7 +33,7 @@ public class OutboxEventClaimService {
         List<OutboxEvent> events =
                 outboxEventRepository.findEventsToClaim(now, batchSize);
 
-        Instant lockedUntil = now.plusSeconds(lockDurationSeconds);
+        Instant lockedUntil = now.plusSeconds(lockDurationSeconds).truncatedTo(ChronoUnit.MICROS);
 
         for (OutboxEvent event : events) {
             event.setStatus(OutboxEventStatus.PROCESSING);
@@ -43,7 +44,9 @@ public class OutboxEventClaimService {
         return events.stream()
                 .map(event -> new ClaimedOutboxEventDto(
                         event.getId(),
-                        event.getNotification().getId()
+                        event.getNotification().getId(),
+                        event.getLockedUntil(),
+                        event.getPublishAttemptCount()
                 ))
                 .toList();
     }

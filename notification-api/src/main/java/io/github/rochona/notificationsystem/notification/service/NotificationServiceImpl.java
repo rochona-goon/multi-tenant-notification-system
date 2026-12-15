@@ -6,6 +6,7 @@ import io.github.rochona.notificationsystem.notification.enums.NotificationChann
 import io.github.rochona.notificationsystem.notification.enums.NotificationStatus;
 import io.github.rochona.notificationsystem.notification.exception.NotificationNotDeletableException;
 import io.github.rochona.notificationsystem.notification.exception.NotificationNotFoundException;
+import io.github.rochona.notificationsystem.notification.repository.NotificationAttemptQueryRepository;
 import io.github.rochona.notificationsystem.notification.repository.NotificationRepository;
 import io.github.rochona.notificationsystem.notification.model.Notification;
 import io.github.rochona.notificationsystem.notification.specification.NotificationSpecification;
@@ -28,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @Slf4j
@@ -39,12 +41,12 @@ public class NotificationServiceImpl implements NotificationService {
     private final TemplateRenderer templateRenderer;
     private final PreferenceService preferenceService;
     private final OutboxEventRepository outboxEventRepository;
+    private final NotificationAttemptQueryRepository notificationAttemptQueryRepository;
 
 
     @Override
     @Transactional
-    public Notification createNotification(NotificationRequestDTO request,
-                                           Tenant tenant) {
+    public Notification createNotification(NotificationRequestDTO request, Tenant tenant) {
 
         // Template Rendering...
         String subject;
@@ -152,22 +154,47 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Override
+    @Transactional
     public boolean deleteNotificationById(Long id, Tenant tenant) {
-        Notification notification = notificationRepository.findByIdAndTenant(id, tenant).orElseThrow(() ->
+        Notification notification = notificationRepository.findByIdAndTenantWithLock(id, tenant).orElseThrow(() ->
                 new NotificationNotFoundException("Notification not found"));
 
         if(notification.getStatus() != NotificationStatus.PENDING){
             throw new NotificationNotDeletableException("Only PENDING notifications can be deleted!");
         }
 
-        boolean deleted = notificationRepository.deleteByIdAndTenantAndStatus(id, tenant, NotificationStatus.PENDING);
+        if (notificationAttemptQueryRepository.existsByNotificationId(id)) {
+            throw new NotificationNotDeletableException(
+                    "Notifications with delivery attempts cannot be deleted!"
+            );
+        }
 
-        if(!deleted){
+        Optional<OutboxEvent> outboxEventOptional =
+                outboxEventRepository.findByNotificationIdWithLock(id);
+
+        if (outboxEventOptional.isPresent()
+                && outboxEventOptional.get().getStatus() == OutboxEventStatus.PROCESSING) {
+            throw new NotificationNotDeletableException(
+                    "Notification cannot be deleted while its outbox event is being processed!"
+            );
+        }
+
+        outboxEventOptional.ifPresent(outboxEvent -> {
+            outboxEventRepository.delete(outboxEvent);
+            outboxEventRepository.flush();
+        });
+
+        int deleted = notificationRepository.deleteByIdAndTenantAndStatus(id, tenant, NotificationStatus.PENDING);
+
+        if(deleted != 1){
             throw new NotificationNotDeletableException("Notification could not be deleted");
         }
 
         return true;
     }
+
+
+
 
     private NotificationResponseDTO toResponseDTO(Notification notification){
 
