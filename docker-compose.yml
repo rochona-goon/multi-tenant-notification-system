@@ -10,8 +10,8 @@ services:
       - "127.0.0.1:15672:15672"
 
     environment:
-      RABBITMQ_DEFAULT_USER: notification_user
-      RABBITMQ_DEFAULT_PASS: Rochona@123
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:?RABBITMQ_USERNAME is required}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}
 
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
