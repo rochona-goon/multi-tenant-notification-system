@@ -50,6 +50,17 @@ public class RabbitMQConfig {
 
 
 
+    @Value("${notification.rabbitmq.recovery-exchange}")
+    private String recoveryExchangeName;
+
+    @Value("${notification.rabbitmq.recovery-queue}")
+    private String recoveryQueueName;
+
+    @Value("${notification.rabbitmq.recovery-routing-key}")
+    private String recoveryRoutingKey;
+
+
+
 
     @Bean
     public DirectExchange notificationExchange(){
@@ -148,6 +159,32 @@ public class RabbitMQConfig {
 
     }
 
+
+    // For Delayed Recovery...
+
+    @Bean
+    public DirectExchange delayedRecoveryExchange(){
+        return new DirectExchange(recoveryExchangeName, true, false);
+    }
+
+
+    @Bean
+    public Queue delayedRecoveryQueue(){
+        return QueueBuilder.durable(recoveryQueueName)
+                .withArgument("x-dead-letter-exchange", exchangeName)
+                .withArgument("x-dead-letter-routing-key", routingKey)
+                .build();
+    }
+
+
+    @Bean
+    public Binding delayedRecoveryBinding(@Qualifier("delayedRecoveryQueue") Queue delayedRecoveryQueue,
+                                          @Qualifier("delayedRecoveryExchange") DirectExchange delayedRecoveryExchange) {
+
+        return BindingBuilder.bind(delayedRecoveryQueue)
+                .to(delayedRecoveryExchange)
+                .with(recoveryRoutingKey);
+    }
 
 
 
