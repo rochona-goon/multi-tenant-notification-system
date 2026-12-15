@@ -15,22 +15,22 @@ public class InMemoryBucketProvider implements RateLimitBucketProvider {
 
     private final RateLimitProperties rateLimitProperties;
 
-    private final Map<Long, Bucket> buckets = new ConcurrentHashMap<>();
+    private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
 
     @Override
-    public Bucket resolveBucket(Long tenantId) {
+    public Bucket resolveBucket(String bucketKey, RateLimitProperties.Policy policy) {
         return buckets.computeIfAbsent(
-                tenantId,
-                key -> createBucket()
+                bucketKey,
+                key -> createBucket(policy)
         );
     }
 
-    private Bucket createBucket() {
+    private Bucket createBucket(RateLimitProperties.Policy policy) {
         Bandwidth limit = Bandwidth.builder()
-                .capacity(rateLimitProperties.getCapacity())
+                .capacity(policy.getCapacity())
                 .refillGreedy(
-                        rateLimitProperties.getRefillTokens(),
-                        rateLimitProperties.getRefillDuration()
+                        policy.getRefillTokens(),
+                        policy.getRefillDuration()
                 )
                 .build();
 

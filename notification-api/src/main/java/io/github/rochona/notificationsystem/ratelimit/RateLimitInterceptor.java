@@ -1,5 +1,6 @@
 package io.github.rochona.notificationsystem.ratelimit;
 
+import io.github.rochona.notificationsystem.config.RateLimitProperties;
 import io.github.rochona.notificationsystem.tenant.model.Tenant;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -15,13 +16,13 @@ import java.io.IOException;
 public class RateLimitInterceptor implements HandlerInterceptor {
 
     private final RateLimiterService rateLimiterService;
+    private final RateLimitProperties rateLimitProperties;
 
     @Override
     public boolean preHandle(
             HttpServletRequest request,
             HttpServletResponse response,
-            Object handler
-    ) throws IOException {
+            Object handler) throws IOException {
 
         Tenant tenant = (Tenant) request.getAttribute("authenticatedTenant");
 
@@ -33,7 +34,9 @@ public class RateLimitInterceptor implements HandlerInterceptor {
             return false;
         }
 
-        boolean allowed = rateLimiterService.isAllowed(tenant.getId());
+        String bucketKey = "TENANT:" + tenant.getId();
+
+        boolean allowed = rateLimiterService.isAllowed(bucketKey, rateLimitProperties.getTenant());
 
         if (!allowed) {
             response.sendError(

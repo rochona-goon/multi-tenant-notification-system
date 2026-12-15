@@ -16,8 +16,8 @@ public class RateLimiterService {
 
     private final RateLimitBucketProvider rateLimitBucketProvider;
 
-    public boolean isAllowed(Long tenantId) {
-        Bucket bucket = rateLimitBucketProvider.resolveBucket(tenantId);
+    public boolean isAllowed(String bucketKey, RateLimitProperties.Policy policy) {
+        Bucket bucket = rateLimitBucketProvider.resolveBucket(bucketKey, policy);
         return bucket.tryConsume(1);
     }
 }
