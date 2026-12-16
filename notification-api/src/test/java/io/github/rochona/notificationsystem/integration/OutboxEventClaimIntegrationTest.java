@@ -19,6 +19,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -49,6 +50,7 @@ class OutboxEventClaimIntegrationTest {
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "create-drop");
+        registry.add("notification.outbox.lock-duration-seconds", () -> "120");
     }
 
     @Autowired
@@ -103,7 +105,16 @@ class OutboxEventClaimIntegrationTest {
         Long notificationId = notification.getId();
 
         // Act: claim eligible events
+        Instant beforeClaim = Instant.now();
+
+        System.out.println(
+                "Configured outbox lease: " +
+                        ReflectionTestUtils.getField(outboxEventClaimService, "lockDurationSeconds")
+        );
+
         List<ClaimedOutboxEventDto> claimedEvents = outboxEventClaimService.claimEvents();
+
+        Instant afterClaim = Instant.now();
 
         // Assert: the expected event was claimed
         assertEquals(1, claimedEvents.size());
@@ -114,13 +125,18 @@ class OutboxEventClaimIntegrationTest {
         assertEquals(notificationId, claimedEvent.notificationId());
 
         // Assert: the event's state was updated in PostgreSQL
-        OutboxEvent claimedFromDatabase =
-                outboxEventRepository.findById(eventId).orElseThrow();
+        OutboxEvent claimedFromDatabase = outboxEventRepository.findById(eventId).orElseThrow();
 
         assertEquals(OutboxEventStatus.PROCESSING, claimedFromDatabase.getStatus());
 
-        assertNotNull(claimedFromDatabase.getLockedUntil());
-        assertTrue(claimedFromDatabase.getLockedUntil().isAfter(Instant.now()));
+        Instant earliestExpectedLease = beforeClaim.plusSeconds(120);
+        Instant latestExpectedLease = afterClaim.plusSeconds(120);
+
+        assertTrue(!claimedFromDatabase.getLockedUntil().isBefore(earliestExpectedLease),
+                "Lease should be at least 120 seconds from claim start");
+
+        assertTrue(!claimedFromDatabase.getLockedUntil().isAfter(latestExpectedLease),
+                "Lease should be no more than 120 seconds from claim completion");
 
         assertEquals(1, claimedFromDatabase.getPublishAttemptCount());
     }
@@ -219,6 +235,94 @@ class OutboxEventClaimIntegrationTest {
             releaseLock.countDown();
             executor.shutdownNow();
         }
+    }
+
+
+
+    @Test
+    void shouldReclaimProcessingOutboxEventWithExpiredLease() {
+
+        // Arrange: create and save a tenant
+        Tenant tenant = new Tenant();
+        tenant.setName("Expired Lease Test Tenant");
+        tenant.setApiKeyHash(UUID.randomUUID().toString());
+
+        tenant = tenantRepository.saveAndFlush(tenant);
+
+        // Arrange: create and save a notification
+        Notification notification = new Notification();
+        notification.setSubject("Expired lease test");
+        notification.setMessage("Testing expired outbox lease reclamation");
+        notification.setRecipient("test@example.com");
+        notification.setChannel(NotificationChannel.EMAIL);
+        notification.setTenant(tenant);
+
+        notification = notificationRepository.saveAndFlush(notification);
+
+        // Arrange: create a PROCESSING event with an expired lease
+        Instant expiredLease = Instant.now().minusSeconds(30);
+
+        OutboxEvent event = new OutboxEvent();
+        event.setNotification(notification);
+        event.setEventType(OutboxEventType.NOTIFICATION_CREATED);
+        event.setStatus(OutboxEventStatus.PROCESSING);
+        event.setLockedUntil(expiredLease);
+        event.setPublishAttemptCount(1);
+
+        event = outboxEventRepository.saveAndFlush(event);
+
+        Long eventId = event.getId();
+        Long notificationId = notification.getId();
+
+        // Act: attempt to claim eligible events
+        Instant beforeClaim = Instant.now();
+
+        List<ClaimedOutboxEventDto> claimedEvents =
+                outboxEventClaimService.claimEvents();
+
+        Instant afterClaim = Instant.now();
+
+        // Assert: the expired event was reclaimed
+        assertTrue(
+                claimedEvents.stream()
+                        .anyMatch(claimedEvent ->
+                                claimedEvent.eventId().equals(eventId)
+                        ),
+                "The expired PROCESSING event should be reclaimed"
+        );
+
+        // Assert: the reclaimed event retains its notification reference
+        ClaimedOutboxEventDto claimedEvent = claimedEvents.stream()
+                .filter(candidate -> candidate.eventId().equals(eventId))
+                .findFirst()
+                .orElseThrow();
+
+        assertEquals(notificationId, claimedEvent.notificationId());
+
+        // Assert: the lease and attempt count were updated in PostgreSQL
+        OutboxEvent reclaimedEvent =
+                outboxEventRepository.findById(eventId).orElseThrow();
+
+        assertEquals(
+                OutboxEventStatus.PROCESSING,
+                reclaimedEvent.getStatus()
+        );
+
+        assertNotNull(reclaimedEvent.getLockedUntil());
+
+        assertFalse(
+                reclaimedEvent.getLockedUntil()
+                        .isBefore(beforeClaim.plusSeconds(120)),
+                "The renewed lease should be approximately 120 seconds"
+        );
+
+        assertFalse(
+                reclaimedEvent.getLockedUntil()
+                        .isAfter(afterClaim.plusSeconds(120)),
+                "The renewed lease should not exceed the configured duration"
+        );
+
+        assertEquals(2, reclaimedEvent.getPublishAttemptCount());
     }
 
 }

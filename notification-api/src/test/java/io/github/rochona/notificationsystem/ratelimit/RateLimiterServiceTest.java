@@ -2,8 +2,11 @@ package io.github.rochona.notificationsystem.ratelimit;
 
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
+import io.github.rochona.notificationsystem.config.RateLimitProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
@@ -12,17 +15,24 @@ class RateLimiterServiceTest {
 
     private RateLimitBucketProvider bucketProvider;
     private RateLimiterService rateLimiterService;
+    private RateLimitProperties.Policy policy;
+
 
     @BeforeEach
     void setUp() {
         bucketProvider = mock(RateLimitBucketProvider.class);
         rateLimiterService = new RateLimiterService(bucketProvider);
+
+        policy = new RateLimitProperties.Policy();
+        policy.setCapacity(5);
+        policy.setRefillTokens(5);
+        policy.setRefillDuration(Duration.ofMinutes(1));
     }
 
     private Bucket createBucket() {
         Bandwidth limit = Bandwidth.builder()
                 .capacity(5)
-                .refillGreedy(5, java.time.Duration.ofMinutes(1))
+                .refillGreedy(5, Duration.ofMinutes(1))
                 .build();
 
         return Bucket.builder()
@@ -34,24 +44,27 @@ class RateLimiterServiceTest {
     void shouldAllowRequestWhenTokensAreAvailable() {
         Bucket bucket = createBucket();
 
-        when(bucketProvider.resolveBucket(1L)).thenReturn(bucket);
+        when(bucketProvider.resolveBucket("TENANT:1", policy))
+                .thenReturn(bucket);
 
-        assertThat(rateLimiterService.isAllowed(1L)).isTrue();
-        verify(bucketProvider).resolveBucket(1L);
+        assertThat(rateLimiterService.isAllowed("TENANT:1", policy)).isTrue();
+
+        verify(bucketProvider).resolveBucket("TENANT:1", policy);
     }
 
     @Test
     void shouldRejectRequestWhenNoTokensAreAvailable() {
         Bucket bucket = createBucket();
 
-        when(bucketProvider.resolveBucket(1L)).thenReturn(bucket);
+        when(bucketProvider.resolveBucket("TENANT:1", policy))
+                .thenReturn(bucket);
 
         // Consume all five available tokens.
         for (int i = 0; i < 5; i++) {
             bucket.tryConsume(1);
         }
 
-        assertThat(rateLimiterService.isAllowed(1L)).isFalse();
+        assertThat(rateLimiterService.isAllowed("TENANT:1", policy)).isFalse();
     }
 
     @Test
@@ -59,14 +72,20 @@ class RateLimiterServiceTest {
         Bucket tenantOneBucket = createBucket();
         Bucket tenantTwoBucket = createBucket();
 
-        when(bucketProvider.resolveBucket(1L)).thenReturn(tenantOneBucket);
-        when(bucketProvider.resolveBucket(2L)).thenReturn(tenantTwoBucket);
+        when(bucketProvider.resolveBucket("TENANT:1", policy))
+                .thenReturn(tenantOneBucket);
 
-        assertThat(rateLimiterService.isAllowed(1L)).isTrue();
-        assertThat(rateLimiterService.isAllowed(2L)).isTrue();
+        when(bucketProvider.resolveBucket("TENANT:2", policy))
+                .thenReturn(tenantTwoBucket);
 
-        verify(bucketProvider).resolveBucket(1L);
-        verify(bucketProvider).resolveBucket(2L);
+        assertThat(rateLimiterService.isAllowed("TENANT:1", policy))
+                .isTrue();
+
+        assertThat(rateLimiterService.isAllowed("TENANT:2", policy))
+                .isTrue();
+
+        verify(bucketProvider).resolveBucket("TENANT:1", policy);
+        verify(bucketProvider).resolveBucket("TENANT:2", policy);
     }
 
     @Test
@@ -74,21 +93,44 @@ class RateLimiterServiceTest {
         Bucket tenantOneBucket = createBucket();
         Bucket tenantTwoBucket = createBucket();
 
-        when(bucketProvider.resolveBucket(1L)).thenReturn(tenantOneBucket);
-        when(bucketProvider.resolveBucket(2L)).thenReturn(tenantTwoBucket);
+        when(bucketProvider.resolveBucket("TENANT:1", policy))
+                .thenReturn(tenantOneBucket);
+
+        when(bucketProvider.resolveBucket("TENANT:2", policy))
+                .thenReturn(tenantTwoBucket);
 
         // Exhaust tenant 1's bucket.
         for (int i = 0; i < 5; i++) {
             tenantOneBucket.tryConsume(1);
         }
 
-        // Tenant 1 should be rejected.
-        assertThat(rateLimiterService.isAllowed(1L)).isFalse();
+        assertThat(rateLimiterService.isAllowed("TENANT:1", policy)).isFalse();
 
-        // Tenant 2 should still be allowed.
-        assertThat(rateLimiterService.isAllowed(2L)).isTrue();
+        assertThat(rateLimiterService.isAllowed("TENANT:2", policy)).isTrue();
 
-        verify(bucketProvider).resolveBucket(1L);
-        verify(bucketProvider).resolveBucket(2L);
+        verify(bucketProvider).resolveBucket("TENANT:1", policy);
+        verify(bucketProvider).resolveBucket("TENANT:2", policy);
     }
+
+
+    @Test
+    void shouldAllowRegistrationRequestUsingIpBasedBucket() {
+        Bucket registrationBucket = createBucket();
+
+        RateLimitProperties.Policy registrationPolicy = new RateLimitProperties.Policy();
+
+        registrationPolicy.setCapacity(5);
+        registrationPolicy.setRefillTokens(5);
+        registrationPolicy.setRefillDuration(Duration.ofMinutes(1));
+
+        String bucketKey = "IP:192.168.1.10";
+
+        when(bucketProvider.resolveBucket(bucketKey, registrationPolicy))
+                .thenReturn(registrationBucket);
+
+        assertThat(rateLimiterService.isAllowed(bucketKey, registrationPolicy)).isTrue();
+
+        verify(bucketProvider).resolveBucket(bucketKey, registrationPolicy);
+    }
+
 }
