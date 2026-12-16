@@ -128,6 +128,20 @@ class TemplateRendererTest {
             assertThat(result).isEqualTo(content);
         }
 
+        @Test
+        void shouldNotEscapeHtmlCharactersInTextRendering() {
+            String content = "Your input: {{value}}";
+
+            String result = templateRenderer.renderText(
+                    content,
+                    Map.of("value", "<script>alert('XSS')</script>")
+            );
+
+            assertThat(result).isEqualTo(
+                    "Your input: <script>alert('XSS')</script>"
+            );
+        }
+
 
 
         //  ------------------ HTML ------------------->
@@ -172,6 +186,38 @@ class TemplateRendererTest {
 
         assertThat(result).isEqualTo(
                 "<h1>Hello Rochona</h1><p>Welcome!</p>"
+        );
+    }
+
+    @Test
+    void shouldEscapeAllHtmlSpecialCharactersInVariables() {
+        String content = "<p>{{value}}</p>";
+
+        String result = templateRenderer.renderHtml(
+                content,
+                Map.of("value", "< > & \" '")
+        );
+
+        assertThat(result).isEqualTo(
+                "<p>&lt; &gt; &amp; \" '</p>"
+        );
+    }
+
+
+    @Test
+    void shouldEscapeMultipleHtmlVariables() {
+        String content = "<p>{{name}}</p><p>{{company}}</p>";
+
+        String result = templateRenderer.renderHtml(
+                content,
+                Map.of(
+                        "name", "<Admin>",
+                        "company", "Tom & Jerry"
+                )
+        );
+
+        assertThat(result).isEqualTo(
+                "<p>&lt;Admin&gt;</p><p>Tom &amp; Jerry</p>"
         );
     }
 

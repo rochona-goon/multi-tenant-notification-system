@@ -9,11 +9,14 @@ import io.github.rochona.notificationsystem.outbox.repository.OutboxEventReposit
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -36,8 +39,8 @@ class OutboxEventClaimServiceTest {
                 outboxEventClaimService, "batchSize", 10
         );
 
-        org.springframework.test.util.ReflectionTestUtils.setField(
-                outboxEventClaimService, "lockDurationSeconds", 60L
+        ReflectionTestUtils.setField(
+                outboxEventClaimService, "lockDurationSeconds", 120L
         );
     }
 
@@ -70,11 +73,20 @@ class OutboxEventClaimServiceTest {
 
         assertEquals(OutboxEventStatus.PROCESSING, event.getStatus());
         assertEquals(1, event.getPublishAttemptCount());
-        assertNotNull(event.getLockedUntil());
+
+        ArgumentCaptor<Instant> nowCaptor =
+                ArgumentCaptor.forClass(Instant.class);
 
         verify(outboxEventRepository).findEventsToClaim(
-                any(Instant.class), eq(10)
+                nowCaptor.capture(), eq(10)
         );
+
+        Instant expectedLockedUntil =
+                nowCaptor.getValue().plusSeconds(120)
+                        .truncatedTo(ChronoUnit.MICROS);
+
+        assertEquals(expectedLockedUntil, event.getLockedUntil());
+
     }
 
 

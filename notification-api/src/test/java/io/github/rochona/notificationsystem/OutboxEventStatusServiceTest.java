@@ -6,10 +6,12 @@ import io.github.rochona.notificationsystem.outbox.enums.OutboxEventStatus;
 import io.github.rochona.notificationsystem.outbox.service.OutboxEventStatusService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 
@@ -25,70 +27,170 @@ class OutboxEventStatusServiceTest {
     @InjectMocks
     private OutboxEventStatusService outboxEventStatusService;
 
+
     @Test
-    void shouldMarkEventAsPublished() {
-
+    void shouldMarkEventAsPublishedWhenClaimIsValid() {
         // Arrange
-        OutboxEvent event = new OutboxEvent();
-        event.setStatus(OutboxEventStatus.PROCESSING);
-        event.setLockedUntil(Instant.now().plusSeconds(60));
-        event.setLastError("Previous error");
+        Instant claimedUntil = Instant.now().plusSeconds(60);
+        int claimAttemptCount = 2;
 
-        when(outboxEventRepository.findById(1L))
-                .thenReturn(Optional.of(event));
+        when(outboxEventRepository.markAsPublishedIfClaimOwned(
+                eq(1L),
+                eq(claimedUntil),
+                eq(claimAttemptCount),
+                any(Instant.class)
+        )).thenReturn(1);
 
         // Act
-        outboxEventStatusService.markAsPublished(1L);
+        boolean result = outboxEventStatusService.markAsPublished(
+                1L,
+                claimedUntil,
+                claimAttemptCount
+        );
 
         // Assert
-        assertEquals(OutboxEventStatus.PUBLISHED, event.getStatus());
-        assertNotNull(event.getPublishedAt());
-        assertNull(event.getLockedUntil());
-        assertNull(event.getLastError());
+        assertTrue(result);
 
-        verify(outboxEventRepository).findById(1L);
+        verify(outboxEventRepository).markAsPublishedIfClaimOwned(
+                eq(1L),
+                eq(claimedUntil),
+                eq(claimAttemptCount),
+                any(Instant.class)
+        );
+
+        verifyNoMoreInteractions(outboxEventRepository);
     }
+
+    @Test
+    void shouldReturnFalseWhenPublishingClaimIsNoLongerValid() {
+        // Arrange
+        Instant claimedUntil = Instant.now().plusSeconds(60);
+
+        when(outboxEventRepository.markAsPublishedIfClaimOwned(
+                eq(1L),
+                eq(claimedUntil),
+                eq(2),
+                any(Instant.class)
+        )).thenReturn(0);
+
+        // Act
+        boolean result = outboxEventStatusService.markAsPublished(
+                1L,
+                claimedUntil,
+                2
+        );
+
+        // Assert
+        assertFalse(result);
+    }
+
 
     @Test
     void shouldScheduleRetryWithExponentialBackoff() {
-
         // Arrange
+        Instant claimedUntil = Instant.now().plusSeconds(60);
+
         OutboxEvent event = new OutboxEvent();
         event.setStatus(OutboxEventStatus.PROCESSING);
         event.setPublishAttemptCount(2);
-        event.setLockedUntil(Instant.now().plusSeconds(60));
+        event.setLockedUntil(claimedUntil);
 
         when(outboxEventRepository.findById(1L))
                 .thenReturn(Optional.of(event));
 
-        Instant beforeExecution = Instant.now();
+        when(outboxEventRepository.scheduleRetryIfClaimOwned(
+                eq(1L),
+                eq(claimedUntil),
+                eq(2),
+                any(Instant.class),
+                any(Instant.class),
+                eq("Broker rejected message")
+        )).thenReturn(1);
 
         // Act
-        outboxEventStatusService.scheduleRetry(
+        boolean result = outboxEventStatusService.scheduleRetry(
                 1L,
+                claimedUntil,
+                2,
                 "Broker rejected message"
         );
 
-        Instant afterExecution = Instant.now();
-
         // Assert
-        assertEquals(OutboxEventStatus.PENDING, event.getStatus());
-        assertNull(event.getLockedUntil());
-        assertEquals("Broker rejected message", event.getLastError());
+        assertTrue(result);
+
+        ArgumentCaptor<Instant> nowCaptor = ArgumentCaptor.forClass(Instant.class);
+
+        ArgumentCaptor<Instant> nextAttemptCaptor = ArgumentCaptor.forClass(Instant.class);
+
+        verify(outboxEventRepository).scheduleRetryIfClaimOwned(
+                eq(1L),
+                eq(claimedUntil),
+                eq(2),
+                nowCaptor.capture(),
+                nextAttemptCaptor.capture(),
+                eq("Broker rejected message")
+        );
+
+        Instant now = nowCaptor.getValue();
+        Instant nextAttemptAt = nextAttemptCaptor.getValue();
 
         // Attempt 2 produces a 10-second retry delay.
-        assertTrue(
-                event.getNextAttemptAt().compareTo(
-                        beforeExecution.plusSeconds(10)
-                ) >= 0
-        );
-
-        assertTrue(
-                event.getNextAttemptAt().compareTo(
-                        afterExecution.plusSeconds(10)
-                ) <= 0
-        );
+        assertEquals(Duration.ofSeconds(10), Duration.between(now, nextAttemptAt));
 
         verify(outboxEventRepository).findById(1L);
     }
+
+    @Test
+    void shouldReturnFalseWhenRetryClaimIsNoLongerValid() {
+        // Arrange
+        Instant claimedUntil = Instant.now().plusSeconds(60);
+
+        OutboxEvent event = new OutboxEvent();
+        event.setPublishAttemptCount(2);
+
+        when(outboxEventRepository.findById(1L))
+                .thenReturn(Optional.of(event));
+
+        when(outboxEventRepository.scheduleRetryIfClaimOwned(
+                eq(1L),
+                eq(claimedUntil),
+                eq(2),
+                any(Instant.class),
+                any(Instant.class),
+                eq("Broker rejected message")
+        )).thenReturn(0);
+
+        // Act
+        boolean result = outboxEventStatusService.scheduleRetry(
+                1L,
+                claimedUntil,
+                2,
+                "Broker rejected message"
+        );
+
+        // Assert
+        assertFalse(result);
+    }
+
+    @Test
+    void shouldReturnFalseWhenEventDoesNotExist() {
+        // Arrange
+        when(outboxEventRepository.findById(1L))
+                .thenReturn(Optional.empty());
+
+        // Act
+        boolean result = outboxEventStatusService.scheduleRetry(
+                1L,
+                Instant.now().plusSeconds(60),
+                2,
+                "Broker rejected message"
+        );
+
+        // Assert
+        assertFalse(result);
+
+        verify(outboxEventRepository).findById(1L);
+        verifyNoMoreInteractions(outboxEventRepository);
+    }
+
 }

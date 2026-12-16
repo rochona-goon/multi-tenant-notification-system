@@ -1,8 +1,6 @@
 package io.github.rochona.notificationsystem.template;
 
-import io.github.rochona.notificationsystem.notification.dto.NotificationResponseDTO;
-import io.github.rochona.notificationsystem.notification.enums.NotificationChannel;
-import io.github.rochona.notificationsystem.notification.enums.NotificationStatus;
+import io.github.rochona.notificationsystem.config.RateLimitProperties;
 import io.github.rochona.notificationsystem.ratelimit.RateLimiterService;
 import io.github.rochona.notificationsystem.template.controller.TemplateController;
 import io.github.rochona.notificationsystem.template.dto.TemplateRequestDto;
@@ -18,9 +16,11 @@ import io.github.rochona.notificationsystem.tenant.service.TenantAuthenticationS
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.data.domain.*;
 import org.springframework.http.MediaType;
@@ -28,6 +28,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.ObjectMapper;
+import io.github.rochona.notificationsystem.config.RateLimitProperties.Policy;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -42,6 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(TemplateController.class)
+@EnableConfigurationProperties(RateLimitProperties.class)
 public class TemplateControllerTest {
 
     @Autowired
@@ -70,7 +72,7 @@ public class TemplateControllerTest {
         when(tenantAuthenticationService.authenticate(anyString()))
                 .thenReturn(tenant);
 
-        when(rateLimiterService.isAllowed(anyLong())).thenReturn(true);
+        when(rateLimiterService.isAllowed(anyString(), any(Policy.class))).thenReturn(true);
     }
 
     // ------ create template ----->
@@ -616,5 +618,54 @@ public class TemplateControllerTest {
                 eq(PageRequest.of(0, 20, Sort.by("createdAt").descending()))
         );
     }
+
+
+
+    @ParameterizedTest
+    @CsvSource({
+            "-1, 20",
+            "0, 0",
+            "0, 101"
+    })
+    void shouldReturn400WhenPaginationParametersAreInvalid(int page, int size) throws Exception {
+
+        mockMvc.perform(get("/templates")
+                        .header("X-API-KEY", "tenant-api-key")
+                        .param("page", String.valueOf(page))
+                        .param("size", String.valueOf(size)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(templateService);
+    }
+
+
+    @Test
+    void shouldAcceptMaximumPageSize() throws Exception {
+
+        Pageable expectedPageable = PageRequest.of(
+                0, 100, Sort.by("createdAt").descending()
+        );
+
+        when(templateService.getTemplates(
+                eq(tenant),
+                nullable(String.class),
+                nullable(Boolean.class),
+                eq(expectedPageable)
+        )).thenReturn(Page.empty(expectedPageable));
+
+        mockMvc.perform(get("/templates")
+                        .header("X-API-KEY", "tenant-api-key")
+                        .param("page", "0")
+                        .param("size", "100"))
+                .andExpect(status().isOk());
+
+        verify(templateService).getTemplates(
+                eq(tenant),
+                nullable(String.class),
+                nullable(Boolean.class),
+                eq(expectedPageable)
+        );
+    }
+
 
 }

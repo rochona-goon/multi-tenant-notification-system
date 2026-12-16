@@ -1,5 +1,6 @@
 package io.github.rochona.notificationsystem.preference;
 
+import io.github.rochona.notificationsystem.config.RateLimitProperties;
 import io.github.rochona.notificationsystem.preference.controller.PreferenceController;
 import io.github.rochona.notificationsystem.preference.dto.PreferenceRequestDto;
 import io.github.rochona.notificationsystem.preference.dto.PreferenceResponseDto;
@@ -12,8 +13,10 @@ import io.github.rochona.notificationsystem.tenant.service.TenantAuthenticationS
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.data.domain.*;
 import org.springframework.http.MediaType;
@@ -33,6 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(PreferenceController.class)
+@EnableConfigurationProperties(RateLimitProperties.class)
 public class PreferenceControllerTest {
 
     @Autowired
@@ -84,7 +88,7 @@ public class PreferenceControllerTest {
         when(tenantAuthenticationService.authenticate(anyString()))
                 .thenReturn(tenant);
 
-        when(rateLimiterService.isAllowed(anyLong())).thenReturn(true);
+        when(rateLimiterService.isAllowed(anyString(), any(RateLimitProperties.Policy.class))).thenReturn(true);
 
     }
 
@@ -456,5 +460,52 @@ public class PreferenceControllerTest {
                 nullable(String.class),
                 eq(PageRequest.of(0, 20, Sort.by("createdAt").descending())));
     }
+
+
+
+    @ParameterizedTest
+    @CsvSource({
+            "-1, 20",
+            "0, 0",
+            "0, 101"
+    })
+    void shouldReturn400WhenPaginationParametersAreInvalid(int page, int size) throws Exception {
+
+        mockMvc.perform(get("/preferences")
+                        .header("X-API-KEY", "tenant-api-key")
+                        .param("page", String.valueOf(page))
+                        .param("size", String.valueOf(size)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(preferenceService);
+    }
+
+
+    @Test
+    void shouldAcceptMaximumPageSize() throws Exception {
+
+        Pageable expectedPageable = PageRequest.of(
+                0, 100, Sort.by("createdAt").descending()
+        );
+
+        when(preferenceService.getAllPreferences(
+                eq(tenant.getId()),
+                nullable(String.class),
+                eq(expectedPageable)
+        )).thenReturn(Page.empty(expectedPageable));
+
+        mockMvc.perform(get("/preferences")
+                        .header("X-API-KEY", "tenant-api-key")
+                        .param("page", "0")
+                        .param("size", "100"))
+                .andExpect(status().isOk());
+
+        verify(preferenceService).getAllPreferences(
+                eq(tenant.getId()),
+                nullable(String.class),
+                eq(expectedPageable)
+        );
+    }
+
 
 }

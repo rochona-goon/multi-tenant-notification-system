@@ -15,6 +15,7 @@ import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
@@ -57,11 +58,22 @@ class OutboxEventPublisherTest {
     void shouldPublishNotificationAndMarkEventAsPublished() throws Exception {
 
         // Arrange
+
+        Instant claimedUntil = Instant.now().plusSeconds(120);
+        int publishAttemptCount = 1;
+
         ClaimedOutboxEventDto event =
-                new ClaimedOutboxEventDto(1L, 101L);
+                new ClaimedOutboxEventDto(1L, 101L, claimedUntil, publishAttemptCount);
 
         when(outboxEventClaimService.claimEvents())
                 .thenReturn(List.of(event));
+
+
+        when(outboxEventStatusService.markAsPublished(
+                1L,
+                claimedUntil,
+                publishAttemptCount
+        )).thenReturn(true);
 
         doAnswer(invocation -> {
             CorrelationData correlationData = invocation.getArgument(4);
@@ -91,21 +103,36 @@ class OutboxEventPublisherTest {
                 any(CorrelationData.class)
         );
 
-        verify(outboxEventStatusService).markAsPublished(1L);
-        verify(outboxEventStatusService, never())
-                .scheduleRetry(anyLong(), anyString());
+
+        verify(outboxEventStatusService).markAsPublished(
+                1L, claimedUntil, publishAttemptCount);
+
+        verify(outboxEventStatusService, never()).scheduleRetry(
+                anyLong(), any(Instant.class), anyInt(), anyString());
     }
 
     @Test
-    void shouldScheduleRetryWhenRabbitMqNegativelyAcknowledges()
-            throws Exception {
+    void shouldScheduleRetryWhenRabbitMqNegativelyAcknowledges() throws Exception {
 
         // Arrange
-        ClaimedOutboxEventDto event =
-                new ClaimedOutboxEventDto(1L, 101L);
+
+        Instant claimedUntil = Instant.now().plusSeconds(120);
+        int publishAttemptCount = 1;
+
+        ClaimedOutboxEventDto event = new ClaimedOutboxEventDto(
+                1L, 101L, claimedUntil, publishAttemptCount);
+
 
         when(outboxEventClaimService.claimEvents())
                 .thenReturn(List.of(event));
+
+        when(outboxEventStatusService.scheduleRetry(
+                eq(1L),
+                eq(claimedUntil),
+                eq(publishAttemptCount),
+                contains("Broker rejected message")
+        )).thenReturn(true);
+
 
         doAnswer(invocation -> {
             CorrelationData correlationData = invocation.getArgument(4);
@@ -127,12 +154,11 @@ class OutboxEventPublisherTest {
         outboxEventPublisher.publishPendingEvents();
 
         // Assert
-        verify(outboxEventStatusService, never()).markAsPublished(1L);
+        verify(outboxEventStatusService, never()).markAsPublished(
+                anyLong(), any(Instant.class), anyInt());
 
         verify(outboxEventStatusService).scheduleRetry(
-                eq(1L),
-                contains("Broker rejected message")
-        );
+                eq(1L), eq(claimedUntil), eq(publishAttemptCount), contains("Broker rejected message"));
     }
 }
 

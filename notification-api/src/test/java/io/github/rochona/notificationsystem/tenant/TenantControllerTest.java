@@ -1,5 +1,6 @@
 package io.github.rochona.notificationsystem.tenant;
 
+import io.github.rochona.notificationsystem.config.RateLimitProperties;
 import io.github.rochona.notificationsystem.ratelimit.RateLimiterService;
 import io.github.rochona.notificationsystem.tenant.controller.TenantController;
 import io.github.rochona.notificationsystem.tenant.dto.TenantRegistrationRequest;
@@ -10,6 +11,7 @@ import io.github.rochona.notificationsystem.tenant.service.TenantService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -24,6 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(TenantController.class)
+@EnableConfigurationProperties(RateLimitProperties.class)
 public class TenantControllerTest {
 
     @Autowired
@@ -44,7 +47,7 @@ public class TenantControllerTest {
 
     @BeforeEach
     void setUp(){
-        when(rateLimiterService.isAllowed(anyLong())).thenReturn(true);
+        when(rateLimiterService.isAllowed(anyString(), any(RateLimitProperties.Policy.class))).thenReturn(true);
     }
 
 

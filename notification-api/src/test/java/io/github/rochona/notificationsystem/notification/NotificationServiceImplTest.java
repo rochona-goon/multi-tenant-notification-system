@@ -7,6 +7,7 @@ import io.github.rochona.notificationsystem.notification.enums.NotificationStatu
 import io.github.rochona.notificationsystem.notification.exception.NotificationNotDeletableException;
 import io.github.rochona.notificationsystem.notification.exception.NotificationNotFoundException;
 import io.github.rochona.notificationsystem.notification.model.Notification;
+import io.github.rochona.notificationsystem.notification.repository.NotificationAttemptQueryRepository;
 import io.github.rochona.notificationsystem.notification.repository.NotificationRepository;
 import io.github.rochona.notificationsystem.notification.service.NotificationServiceImpl;
 import io.github.rochona.notificationsystem.outbox.model.OutboxEvent;
@@ -49,6 +50,9 @@ public class NotificationServiceImplTest {
 
     @Mock
     private OutboxEventRepository outboxEventRepository;
+
+    @Mock
+    private NotificationAttemptQueryRepository notificationAttemptQueryRepository;
 
 //    @Mock
 //    private NotificationSender notificationSender;
@@ -597,11 +601,17 @@ public class NotificationServiceImplTest {
         notification.setStatus(NotificationStatus.PENDING);
         notification.setTenant(tenant);
 
-        when(notificationRepository.findByIdAndTenant(1L, tenant))
+        when(notificationRepository.findByIdAndTenantWithLock(1L, tenant))
                 .thenReturn(Optional.of(notification));
 
+        when(notificationAttemptQueryRepository.existsByNotificationId(1L))
+                .thenReturn(false);
+
+        when(outboxEventRepository.findByNotificationIdWithLock(1L))
+                .thenReturn(Optional.empty());
+
         when(notificationRepository.deleteByIdAndTenantAndStatus(1L, tenant, NotificationStatus.PENDING))
-                .thenReturn(true);
+                .thenReturn(1);
 
 
         // Act
@@ -614,10 +624,14 @@ public class NotificationServiceImplTest {
 
 
         // Verifying the calls
-        verify(notificationRepository).findByIdAndTenant(1L, tenant);
+        verify(notificationRepository).findByIdAndTenantWithLock(1L, tenant);
+        verify(notificationAttemptQueryRepository).existsByNotificationId(1L);
 
+        verify(outboxEventRepository).findByNotificationIdWithLock(1L);
         verify(notificationRepository).deleteByIdAndTenantAndStatus(1L, tenant, NotificationStatus.PENDING);
 
+        verify(outboxEventRepository, never()).delete(any(OutboxEvent.class));
+        verify(outboxEventRepository, never()).flush();
     }
 
 
@@ -640,7 +654,7 @@ public class NotificationServiceImplTest {
         notification.setStatus(status);
         notification.setTenant(tenant);
 
-        when(notificationRepository.findByIdAndTenant(1L, tenant))
+        when(notificationRepository.findByIdAndTenantWithLock(1L, tenant))
                 .thenReturn(Optional.of(notification));
 
 
@@ -654,7 +668,7 @@ public class NotificationServiceImplTest {
 
         // Verifying the calls
 
-        verify(notificationRepository).findByIdAndTenant(1L, tenant);
+        verify(notificationRepository).findByIdAndTenantWithLock(1L, tenant);
 
         verify(notificationRepository, never())
                 .deleteByIdAndTenantAndStatus(1L, tenant, NotificationStatus.PENDING);
@@ -671,7 +685,7 @@ public class NotificationServiceImplTest {
         tenant1.setName("Another Tenant");
         tenant1.setId(2L);
 
-        when(notificationRepository.findByIdAndTenant(1L, tenant1))
+        when(notificationRepository.findByIdAndTenantWithLock(1L, tenant1))
                 .thenReturn(Optional.empty());
 
         // Act & Assert
@@ -682,7 +696,7 @@ public class NotificationServiceImplTest {
 
 
         // Verifying the calls
-        verify(notificationRepository).findByIdAndTenant(1L, tenant1);
+        verify(notificationRepository).findByIdAndTenantWithLock(1L, tenant1);
         verify(notificationRepository, never()).deleteByIdAndTenantAndStatus(1L, tenant1, NotificationStatus.PENDING);
 
     }
@@ -696,23 +710,31 @@ public class NotificationServiceImplTest {
         notification.setStatus(NotificationStatus.PENDING);
         notification.setTenant(tenant);
 
-        when(notificationRepository.findByIdAndTenant(1L, tenant))
+        when(notificationRepository.findByIdAndTenantWithLock(1L, tenant))
                 .thenReturn(Optional.of(notification));
 
-        when(notificationRepository.deleteByIdAndTenantAndStatus(
-                1L, tenant, NotificationStatus.PENDING
-        )).thenReturn(false);
+        when(notificationAttemptQueryRepository.existsByNotificationId(1L))
+                .thenReturn(true);
 
         assertThrows(
                 NotificationNotDeletableException.class,
                 () -> notificationService.deleteNotificationById(1L, tenant)
         );
 
-        verify(notificationRepository).findByIdAndTenant(1L, tenant);
-        verify(notificationRepository).deleteByIdAndTenantAndStatus(
+
+        // Verify
+        verify(notificationRepository).findByIdAndTenantWithLock(1L, tenant);
+
+        verify(notificationAttemptQueryRepository).existsByNotificationId(1L);
+
+        verify(outboxEventRepository, never()).findByNotificationIdWithLock(1L);
+
+        verify(notificationRepository, never()).deleteByIdAndTenantAndStatus(
                 1L, tenant, NotificationStatus.PENDING
         );
     }
+
+
 
     // ------------ Pagination & Filtering ---------------->
     @Test
