@@ -13,6 +13,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -26,17 +27,17 @@ public class PreferenceController {
 
 
     @PutMapping("/{userId}")
-    public ResponseEntity<PreferenceResponseDto> upsertPreference(@PathVariable @NotBlank @Size(max = 100) String userId, @Valid @RequestBody PreferenceRequestDto request, @RequestAttribute("authenticatedTenant") Tenant tenant){
+    public ResponseEntity<PreferenceResponseDto> upsertPreference(@PathVariable @NotBlank @Size(max = 100) String userId, @Valid @RequestBody PreferenceRequestDto request, @AuthenticationPrincipal Tenant tenant){
         return ResponseEntity.ok(preferenceService.upsertPreference(tenant, userId, request));
     }
 
     @GetMapping("/{userId}")
-    public ResponseEntity<PreferenceResponseDto> getPreference(@PathVariable @NotBlank @Size(max = 100) String userId, @RequestAttribute("authenticatedTenant") Tenant tenant){
+    public ResponseEntity<PreferenceResponseDto> getPreference(@PathVariable @NotBlank @Size(max = 100) String userId, @AuthenticationPrincipal Tenant tenant){
         return ResponseEntity.ok(preferenceService.getPreference(tenant.getId(), userId));
     }
 
     @GetMapping
-    public ResponseEntity<Page<PreferenceResponseDto>> getAllPreferences(@RequestAttribute("authenticatedTenant") Tenant tenant,
+    public ResponseEntity<Page<PreferenceResponseDto>> getAllPreferences(@AuthenticationPrincipal Tenant tenant,
                                                                          @RequestParam(defaultValue = "0") int page,
                                                                          @RequestParam(defaultValue = "20") int size,
                                                                          @RequestParam(required = false) String userId){
@@ -56,7 +57,7 @@ public class PreferenceController {
     }
 
     @DeleteMapping("/{userId}")
-    public ResponseEntity<Void> deletePreference(@PathVariable @NotBlank @Size(max = 100) String userId, @RequestAttribute("authenticatedTenant") Tenant tenant){
+    public ResponseEntity<Void> deletePreference(@PathVariable @NotBlank @Size(max = 100) String userId, @AuthenticationPrincipal Tenant tenant){
         preferenceService.deletePreference(tenant.getId(), userId);
         return ResponseEntity.noContent().build();
     }

@@ -6,6 +6,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
@@ -24,15 +26,19 @@ public class RateLimitInterceptor implements HandlerInterceptor {
             HttpServletResponse response,
             Object handler) throws IOException {
 
-        Tenant tenant = (Tenant) request.getAttribute("authenticatedTenant");
+//        Tenant tenant = (Tenant) request.getAttribute("authenticatedTenant");
 
-        if (tenant == null) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+
+        if (authentication == null || !authentication.isAuthenticated()) {
             response.sendError(
                     HttpStatus.UNAUTHORIZED.value(),
                     "Tenant authentication required"
             );
             return false;
         }
+
+        Tenant tenant = (Tenant) authentication.getPrincipal();
 
         String bucketKey = "TENANT:" + tenant.getId();
 

@@ -15,6 +15,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 
@@ -27,7 +28,7 @@ public class TemplateController {
 
     // create template
     @PostMapping("/create")
-    public ResponseEntity<TemplateResponseDto> createTemplate(@Valid @RequestBody TemplateRequestDto request, @RequestAttribute("authenticatedTenant") Tenant tenant){
+    public ResponseEntity<TemplateResponseDto> createTemplate(@Valid @RequestBody TemplateRequestDto request, @AuthenticationPrincipal Tenant tenant){
         TemplateResponseDto response = templateService.createTemplate(request, tenant);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
@@ -35,7 +36,7 @@ public class TemplateController {
     //  get templates
     @GetMapping
     public ResponseEntity<Page<TemplateResponseDto>> getAllTemplates(
-                     @RequestAttribute("authenticatedTenant") Tenant tenant,
+                     @AuthenticationPrincipal Tenant tenant,
                      @RequestParam(defaultValue = "0") int page,
                      @RequestParam(defaultValue = "20") int size,
                      @RequestParam(required = false) String name,
@@ -59,21 +60,21 @@ public class TemplateController {
 
     // get template by id and tenant
     @GetMapping("/{id}")
-    public ResponseEntity<TemplateResponseDto> getTemplateById(@PathVariable Long id, @RequestAttribute("authenticatedTenant") Tenant tenant){
+    public ResponseEntity<TemplateResponseDto> getTemplateById(@PathVariable Long id, @AuthenticationPrincipal Tenant tenant){
         TemplateResponseDto response = templateService.getTemplatesById(id, tenant);
         return ResponseEntity.ok(response);
     }
 
     // Update template by id
     @PutMapping("/{id}")
-    public ResponseEntity<TemplateResponseDto> updateTemplateById(@PathVariable Long id, @Valid @RequestBody TemplateRequestDto request, @RequestAttribute("authenticatedTenant")Tenant tenant){
+    public ResponseEntity<TemplateResponseDto> updateTemplateById(@PathVariable Long id, @Valid @RequestBody TemplateRequestDto request, @AuthenticationPrincipal Tenant tenant){
         TemplateResponseDto response = templateService.updateTemplateById(id, request, tenant);
         return ResponseEntity.ok(response);
     }
 
     // update Template status
     @PatchMapping("/{id}/status")
-    public ResponseEntity<TemplateResponseDto> updateTemplateStatus(@PathVariable Long id, @Valid @RequestBody TemplateStatusRequestDto request, @RequestAttribute("authenticatedTenant") Tenant tenant){
+    public ResponseEntity<TemplateResponseDto> updateTemplateStatus(@PathVariable Long id, @Valid @RequestBody TemplateStatusRequestDto request, @AuthenticationPrincipal Tenant tenant){
         TemplateResponseDto response = templateService.updateTemplateStatus(id, request.getActive(), tenant);
         return ResponseEntity.ok(response);
     }

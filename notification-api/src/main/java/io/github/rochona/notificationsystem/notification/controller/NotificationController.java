@@ -17,6 +17,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -33,9 +34,8 @@ public class NotificationController {
     }
 
     @PostMapping("/create")
-    public ResponseEntity<NotificationResponseDTO> sendNotification(@Valid @RequestBody NotificationRequestDTO requestDTO, HttpServletRequest request){
+    public ResponseEntity<NotificationResponseDTO> sendNotification(@Valid @RequestBody NotificationRequestDTO requestDTO, @AuthenticationPrincipal Tenant tenant){
         NotificationResponseDTO responseDTO = new NotificationResponseDTO();
-        Tenant tenant = (Tenant) request.getAttribute("authenticatedTenant");
 
             Notification notification = notificationService.createNotification(requestDTO, tenant);
 
@@ -59,7 +59,7 @@ public class NotificationController {
              @RequestParam(defaultValue = "20") int size, @RequestParam(required = false) NotificationStatus status,
              @RequestParam(required = false) NotificationChannel channel, @RequestParam(required = false) String userId,
              @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
-             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate, HttpServletRequest request){
+             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate, @AuthenticationPrincipal Tenant tenant){
 
         if(page < 0){
             throw new IllegalArgumentException("Page number cannot be negative");
@@ -75,8 +75,6 @@ public class NotificationController {
 
         Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
 
-        Tenant tenant = (Tenant) request.getAttribute("authenticatedTenant");
-
         return ResponseEntity.ok(notificationService
                 .getAllNotifications(tenant,  status, channel, userId, fromDate, toDate, pageable));
     }
@@ -85,14 +83,12 @@ public class NotificationController {
 
 
     @GetMapping("/{id}")
-    public ResponseEntity<NotificationResponseDTO> getNotificationById(@PathVariable Long id, HttpServletRequest request){
-        Tenant tenant = (Tenant) request.getAttribute("authenticatedTenant");
+    public ResponseEntity<NotificationResponseDTO> getNotificationById(@PathVariable Long id, @AuthenticationPrincipal Tenant tenant){
         return ResponseEntity.ok(notificationService.getNotificationById(id, tenant));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteNotification(@PathVariable Long id, HttpServletRequest request){
-        Tenant tenant = (Tenant) request.getAttribute("authenticatedTenant");
+    public ResponseEntity<Void> deleteNotification(@PathVariable Long id, @AuthenticationPrincipal Tenant tenant){
         notificationService.deleteNotificationById(id, tenant);
         return ResponseEntity.noContent().build();
     }
