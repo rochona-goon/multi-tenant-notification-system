@@ -95,13 +95,17 @@ public class NotificationMessageListener {
             handleDeadLetter(notificationIdMessage, deliveryTag, channel);
 
         } catch (Exception exception) {
+            // Unexpected failures (database errors, bugs, lost lease, ...) must not be requeued
+            // immediately: that would redeliver the same message in a tight loop with no limit.
+            // Treat them like retryable failures instead: delayed retry queues, capped by the
+            // attempt number, then the DLQ and FAILED status.
             log.error(
-                    "Unexpected failure while processing notification: {}",
+                    "Unexpected failure while processing notification: {}. Applying bounded retry policy.",
                     notificationIdMessage,
                     exception
             );
 
-            channel.basicNack(deliveryTag, false, true);
+            handleRetryableFailure(notificationIdMessage, deliveryTag, channel);
         }
 
     }

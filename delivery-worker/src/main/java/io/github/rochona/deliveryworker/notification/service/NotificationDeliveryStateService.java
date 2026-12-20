@@ -35,8 +35,16 @@ public class NotificationDeliveryStateService {
     @Transactional
     public AttemptStartResult startAttempt(Long notificationId) {
 
-        Notification notification = notificationRepository.findByIdWithLock(notificationId).orElseThrow(
-                () -> new IllegalArgumentException("Notification not found: " + notificationId));
+        Optional<Notification> notificationOptional =
+                notificationRepository.findByIdWithLock(notificationId);
+
+        // The notification may be deleted between the worker's initial lookup and this lock.
+        // That is an expected outcome, not an error worth retrying.
+        if (notificationOptional.isEmpty()) {
+            return new AttemptStartResult(AttemptStartStatus.NOT_FOUND, null);
+        }
+
+        Notification notification = notificationOptional.get();
 
         if (notification.getStatus() == NotificationStatus.SUPPRESSED
                 || notification.getStatus() == NotificationStatus.SENT

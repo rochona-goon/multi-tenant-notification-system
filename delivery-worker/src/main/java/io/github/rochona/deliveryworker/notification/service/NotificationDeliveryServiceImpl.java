@@ -55,6 +55,12 @@ public class NotificationDeliveryServiceImpl implements NotificationDeliveryServ
         AttemptStartResult attemptStartResult =
                 notificationDeliveryStateService.startAttempt(notificationId);
 
+        if (attemptStartResult.status() == AttemptStartStatus.NOT_FOUND) {
+            log.info("Notification {} was deleted before delivery started", notificationId);
+
+            return DeliveryOutcomeStatus.NOT_FOUND;
+        }
+
         if (attemptStartResult.status() == AttemptStartStatus.ALREADY_PROCESSING) {
             log.info("Skipping notification {} because another worker is processing it", notificationId);
 

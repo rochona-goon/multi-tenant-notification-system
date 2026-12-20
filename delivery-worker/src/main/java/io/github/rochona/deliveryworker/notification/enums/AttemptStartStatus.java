@@ -4,5 +4,6 @@ public enum AttemptStartStatus {
     STARTED,
     ALREADY_PROCESSING,
     ALREADY_COMPLETED,
-    RETRIES_EXHAUSTED
+    RETRIES_EXHAUSTED,
+    NOT_FOUND
 }
