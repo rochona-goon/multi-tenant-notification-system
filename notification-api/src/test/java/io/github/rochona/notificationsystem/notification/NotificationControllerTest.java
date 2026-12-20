@@ -39,6 +39,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.print;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -168,6 +169,33 @@ public class NotificationControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(requestDTO)))
                 .andExpect(status().isBadRequest());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SMS", "PUSH"})
+    void shouldReturn400WhenChannelIsNotSupportedYet(String channel) throws Exception {
+        // Arrange - built as raw JSON so the test does not depend on the DTO serialization
+
+        String body = """
+                {
+                  "subject": "Test Subject",
+                  "message": "Test Message",
+                  "recipient": "testrecipient@gmail.com",
+                  "userId": "testuser101",
+                  "channel": "%s"
+                }
+                """.formatted(channel);
+
+        // Act & Assert
+
+        mockMvc.perform(post("/notifications/create")
+                        .header("X-API-Key", "test-api-key")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("not supported")));
+
+        verify(notificationService, never()).createNotification(any(), any());
     }
 
     @Test

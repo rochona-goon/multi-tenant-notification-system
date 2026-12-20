@@ -8,6 +8,8 @@ import jakarta.validation.ValidatorFactory;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.Map;
 
@@ -71,5 +73,39 @@ class NotificationRequestValidatorTest {
         request.setRecipient("user@example.com");
 
         assertFalse(validator.validate(request).isEmpty());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = NotificationChannel.class, names = {"SMS", "PUSH"})
+    void shouldRejectChannelsThatAreNotImplementedYet(NotificationChannel channel) {
+        NotificationRequestDTO request = new NotificationRequestDTO();
+        request.setSubject("Booking Confirmation");
+        request.setMessage("Your booking is confirmed.");
+        request.setChannel(channel);
+        request.setRecipient("user@example.com");
+
+        var violations = validator.validate(request);
+
+        assertEquals(1, violations.size());
+
+        var violation = violations.iterator().next();
+
+        // Reported on the "channel" field so GlobalExceptionHandler can return a useful 400 message.
+        assertEquals("channel", violation.getPropertyPath().toString());
+        assertTrue(violation.getMessage().contains(channel.name()));
+        assertTrue(violation.getMessage().contains("not supported"));
+    }
+
+    @Test
+    void shouldReportMissingChannelOnlyOnceThroughNotNull() {
+        NotificationRequestDTO request = new NotificationRequestDTO();
+        request.setSubject("Booking Confirmation");
+        request.setMessage("Your booking is confirmed.");
+        request.setRecipient("user@example.com");
+
+        var violations = validator.validate(request);
+
+        assertEquals(1, violations.size());
+        assertEquals("Channel must be provided", violations.iterator().next().getMessage());
     }
 }

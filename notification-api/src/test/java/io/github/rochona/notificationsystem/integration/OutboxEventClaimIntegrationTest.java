@@ -310,7 +310,21 @@ class OutboxEventClaimIntegrationTest {
 
         assertNotNull(reclaimedEvent.getLockedUntil());
 
+        Instant lockedUntil = reclaimedEvent.getLockedUntil();
+
         assertFalse(
+                lockedUntil.isBefore(beforeClaim.plusSeconds(120)),
+                "dbLockedUntil=" + lockedUntil
+                        + ", claimedDtoLockedUntil=" + claimedEvent.lockedUntil()
+                        + ", beforeClaim=" + beforeClaim
+        );
+
+        assertFalse(
+                lockedUntil.isAfter(afterClaim.plusSeconds(120)),
+                "lockedUntil=" + lockedUntil + ", afterClaim=" + afterClaim
+        );
+
+       /* assertFalse(
                 reclaimedEvent.getLockedUntil()
                         .isBefore(beforeClaim.plusSeconds(120)),
                 "The renewed lease should be approximately 120 seconds"
@@ -320,7 +334,7 @@ class OutboxEventClaimIntegrationTest {
                 reclaimedEvent.getLockedUntil()
                         .isAfter(afterClaim.plusSeconds(120)),
                 "The renewed lease should not exceed the configured duration"
-        );
+        ); **/
 
         assertEquals(2, reclaimedEvent.getPublishAttemptCount());
     }
