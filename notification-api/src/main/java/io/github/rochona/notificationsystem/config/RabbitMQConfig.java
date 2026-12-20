@@ -187,62 +187,11 @@ public class RabbitMQConfig {
     }
 
 
-
-
-//    @Bean
-//    public ApplicationRunner checkRabbitAdmin(ApplicationContext context) {
-//        return args -> {
-//            System.out.println("=== RABBITMQ BEAN CHECK ===");
-//
-//            System.out.println(
-//                    "ConnectionFactory: " +
-//                            context.containsBean("rabbitConnectionFactory")
-//            );
-//
-//            System.out.println(
-//                    "RabbitTemplate: " +
-//                            context.containsBean("rabbitTemplate")
-//            );
-//
-//            System.out.println(
-//                    "AmqpAdmin: " +
-//                            context.getBeansOfType(AmqpAdmin.class).keySet()
-//            );
-//
-//            System.out.println("===========================");
-//        };
-//    }
-//
-//
-//    @Bean
-//    public ApplicationRunner inspectRabbitAdmin(
-//            AmqpAdmin amqpAdmin,
-//            ConnectionFactory connectionFactory) {
-//
-//        return args -> {
-//            System.out.println("=== RABBITMQ ADMIN CHECK ===");
-//
-//            System.out.println("Admin class: " + amqpAdmin.getClass().getName());
-//
-//            System.out.println(
-//                    "Connection factory class: " +
-//                            connectionFactory.getClass().getName()
-//            );
-//
-//            System.out.println(
-//                    "Declared exchanges: " +
-//                            amqpAdmin.getQueueInfo("notification.delivery.queue")
-//            );
-//
-//            System.out.println("============================");
-//        };
-//    }
-
     @Bean
     public ApplicationRunner inspectRabbitTopology(ApplicationContext context, AmqpAdmin amqpAdmin) {
 
         return args -> {
-            System.out.println("=== RABBITMQ CONFIGURATION CHECK ===");
+            /* System.out.println("=== RABBITMQ CONFIGURATION CHECK ===");
 
             System.out.println("Queues:");
             context.getBeansOfType(Queue.class)
@@ -260,15 +209,15 @@ public class RabbitMQConfig {
                             System.out.println(name + " -> " + binding));
 
             System.out.println("AmqpAdmin: " + amqpAdmin.getClass().getName());
-            System.out.println("====================================");
-
+            System.out.println("===================================="); **/
 
             try {
                 amqpAdmin.initialize();
                 System.out.println("RabbitMQ topology initialization successful!");
             } catch (Exception exception) {
-                System.err.println("RabbitMQ topology initialization failed!");
-                exception.printStackTrace();
+                throw new IllegalStateException(
+                        "RabbitMQ topology initialization failed!", exception
+                );
             }
         };
     }
