@@ -279,6 +279,35 @@ class NotificationDeliveryServiceImplTest {
     }
 
     @Test
+    void shouldReturnNotFoundWhenNotificationIsDeletedBeforeAttemptStarts() {
+        // Arrange
+
+        Long notificationId = 101L;
+
+        Notification notification = new Notification();
+        notification.setId(notificationId);
+        notification.setRecipient("test@example.com");
+        notification.setChannel(NotificationChannel.EMAIL);
+        notification.setStatus(NotificationStatus.PENDING);
+
+        when(notificationRepository.findById(notificationId))
+                .thenReturn(Optional.of(notification));
+
+        when(stateService.startAttempt(notificationId))
+                .thenReturn(new AttemptStartResult(AttemptStartStatus.NOT_FOUND, null));
+
+        // Act
+        DeliveryOutcomeStatus result = deliveryService.deliver(notificationId);
+
+        // Assert
+        assertEquals(DeliveryOutcomeStatus.NOT_FOUND, result);
+
+        verifyNoInteractions(emailSender);
+        verify(stateService, never()).markAsSuccessful(anyLong(), anyLong());
+        verify(stateService, never()).markAsFailed(anyLong(), anyString());
+    }
+
+    @Test
     void shouldThrowNonRetryableExceptionWhenRetriesAreExhausted() {
         // Arrange
 

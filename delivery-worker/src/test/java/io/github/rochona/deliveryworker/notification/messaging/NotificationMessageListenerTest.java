@@ -87,12 +87,16 @@ class NotificationMessageListenerTest {
 
 
     @Test
-    void shouldRejectAndRequeueMessageWhenUnexpectedProcessingFailureOccurs()
+    void shouldRouteUnexpectedFailureAfterFirstAttemptTo5SecondQueueInsteadOfRequeueingImmediately()
             throws Exception {
 
-        doThrow(new RuntimeException("Delivery failed"))
+        doThrow(new RuntimeException("Database unavailable"))
                 .when(notificationDeliveryService)
                 .deliver(NOTIFICATION_ID);
+
+        when(notificationAttemptRepository
+                .findTopByNotificationIdOrderByAttemptNumberDesc(NOTIFICATION_ID))
+                .thenReturn(Optional.of(createAttempt(1)));
 
         notificationMessageListener.consume(
                 NOTIFICATION_ID.toString(),
@@ -100,7 +104,107 @@ class NotificationMessageListenerTest {
                 channel
         );
 
-        verify(notificationDeliveryService).deliver(NOTIFICATION_ID);
+        verify(messageRoutingService).routeTo5SecondRetryQueue(NOTIFICATION_ID);
+        verify(messageRoutingService, never()).routeToDeadLetterQueue(anyLong());
+        verify(deliveryStateService, never()).markNotificationAsFailed(anyLong());
+
+        // The original message is acknowledged because a delayed copy now exists.
+        verify(channel).basicAck(DELIVERY_TAG, false);
+
+        // No immediate, unbounded requeue.
+        verify(channel, never()).basicNack(anyLong(), anyBoolean(), anyBoolean());
+    }
+
+    @Test
+    void shouldRouteUnexpectedFailureAfterSecondAttemptTo10SecondQueue() throws Exception {
+
+        doThrow(new IllegalStateException("Lease lost"))
+                .when(notificationDeliveryService)
+                .deliver(NOTIFICATION_ID);
+
+        when(notificationAttemptRepository
+                .findTopByNotificationIdOrderByAttemptNumberDesc(NOTIFICATION_ID))
+                .thenReturn(Optional.of(createAttempt(2)));
+
+        notificationMessageListener.consume(
+                NOTIFICATION_ID.toString(),
+                message,
+                channel
+        );
+
+        verify(messageRoutingService).routeTo10SecondRetryQueue(NOTIFICATION_ID);
+        verify(channel).basicAck(DELIVERY_TAG, false);
+        verify(channel, never()).basicNack(anyLong(), anyBoolean(), anyBoolean());
+    }
+
+    @Test
+    void shouldDeadLetterAndMarkFailedWhenUnexpectedFailureOccursOnFinalAttempt() throws Exception {
+
+        doThrow(new RuntimeException("Delivery failed"))
+                .when(notificationDeliveryService)
+                .deliver(NOTIFICATION_ID);
+
+        when(notificationAttemptRepository
+                .findTopByNotificationIdOrderByAttemptNumberDesc(NOTIFICATION_ID))
+                .thenReturn(Optional.of(createAttempt(3)));
+
+        notificationMessageListener.consume(
+                NOTIFICATION_ID.toString(),
+                message,
+                channel
+        );
+
+        verify(messageRoutingService).routeToDeadLetterQueue(NOTIFICATION_ID);
+        verify(deliveryStateService).markNotificationAsFailed(NOTIFICATION_ID);
+        verify(channel).basicAck(DELIVERY_TAG, false);
+        verify(channel, never()).basicNack(anyLong(), anyBoolean(), anyBoolean());
+    }
+
+    @Test
+    void shouldDeadLetterWhenUnexpectedFailureOccursBeforeAnyAttemptExists() throws Exception {
+
+        doThrow(new RuntimeException("Unexpected bug"))
+                .when(notificationDeliveryService)
+                .deliver(NOTIFICATION_ID);
+
+        when(notificationAttemptRepository
+                .findTopByNotificationIdOrderByAttemptNumberDesc(NOTIFICATION_ID))
+                .thenReturn(Optional.empty());
+
+        notificationMessageListener.consume(
+                NOTIFICATION_ID.toString(),
+                message,
+                channel
+        );
+
+        verify(messageRoutingService).routeToDeadLetterQueue(NOTIFICATION_ID);
+        verify(deliveryStateService).markNotificationAsFailed(NOTIFICATION_ID);
+        verify(channel).basicAck(DELIVERY_TAG, false);
+        verify(channel, never()).basicNack(anyLong(), anyBoolean(), anyBoolean());
+    }
+
+    @Test
+    void shouldRequeueOriginalMessageOnlyWhenUnexpectedFailureAndRetryRoutingBothFail()
+            throws Exception {
+
+        doThrow(new RuntimeException("Delivery failed"))
+                .when(notificationDeliveryService)
+                .deliver(NOTIFICATION_ID);
+
+        when(notificationAttemptRepository
+                .findTopByNotificationIdOrderByAttemptNumberDesc(NOTIFICATION_ID))
+                .thenReturn(Optional.of(createAttempt(1)));
+
+        doThrow(new RuntimeException("RabbitMQ publish failed"))
+                .when(messageRoutingService)
+                .routeTo5SecondRetryQueue(NOTIFICATION_ID);
+
+        notificationMessageListener.consume(
+                NOTIFICATION_ID.toString(),
+                message,
+                channel
+        );
+
         verify(channel).basicNack(DELIVERY_TAG, false, true);
         verify(channel, never()).basicAck(anyLong(), anyBoolean());
     }
@@ -501,6 +605,8 @@ class NotificationMessageListenerTest {
         verify(messageRoutingService).routeToDelayedRecoveryQueue(NOTIFICATION_ID);
         verify(channel).basicNack(DELIVERY_TAG, false, true);
         verify(channel, never()).basicAck(anyLong(), anyBoolean());
+        verify(messageRoutingService, never()).routeToDeadLetterQueue(anyLong());
+        verify(deliveryStateService, never()).markNotificationAsFailed(anyLong());
     }
 
 

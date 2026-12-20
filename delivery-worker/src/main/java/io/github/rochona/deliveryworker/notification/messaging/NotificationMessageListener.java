@@ -62,10 +62,18 @@ public class NotificationMessageListener {
             DeliveryOutcomeStatus deliveryStatus = notificationDeliveryService.deliver(notificationId);
 
             if(deliveryStatus == DeliveryOutcomeStatus.ALREADY_PROCESSING){
-                // Route to delayedRecoveryQueue
-                messageRoutingService.routeToDelayedRecoveryQueue(notificationId);
-                log.info("Scheduled notification {} for delayed recovery", notificationId);
+                try {
+                    // Route to delayedRecoveryQueue
+                    messageRoutingService.routeToDelayedRecoveryQueue(notificationId);
+                    log.info("Scheduled notification {} for delayed recovery", notificationId);
+                } catch (Exception routingException) {
+                    // Another worker owns this notification right now: never mark it FAILED here.
+                    log.error("Failed to schedule delayed recovery for notification {}. Re-queuing original message.",
+                            notificationId, routingException);
 
+                    channel.basicNack(deliveryTag, false, true);
+                    return;
+                }
             }
 
             if(deliveryStatus == DeliveryOutcomeStatus.STALE_ATTEMPT){

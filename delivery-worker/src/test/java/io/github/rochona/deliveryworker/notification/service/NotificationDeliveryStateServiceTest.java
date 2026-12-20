@@ -205,6 +205,22 @@ class NotificationDeliveryStateServiceTest {
 
 
     @Test
+    void shouldReturnNotFoundWhenNotificationIsDeletedBeforeAttemptStarts() {
+        Long notificationId = 1L;
+
+        when(notificationRepository.findByIdWithLock(notificationId))
+                .thenReturn(Optional.empty());
+
+        AttemptStartResult result = stateService.startAttempt(notificationId);
+
+        assertEquals(AttemptStartStatus.NOT_FOUND, result.status());
+        assertNull(result.attemptId());
+
+        verifyNoInteractions(notificationAttemptRepository);
+    }
+
+
+    @Test
     void shouldReturnAlreadyCompletedWhenNotificationIsSent() {
         Long notificationId = 1L;
 
