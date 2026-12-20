@@ -75,7 +75,7 @@ The API is organized into modules with distinct responsibilities.
 | Template | Tenant-scoped reusable templates and dynamic variable rendering. |
 | Preference | Tenant-scoped notification channel preferences for external user IDs. |
 | OutboxEvent | Transactional outbox persistence, event claiming, RabbitMQ publishing, and publisher retry handling. |
-| Rate Limiting | Limits notification creation requests by tenant API key. |
+| Rate Limiting | Limits notification creation by tenant API key and tenant registration by client IP address. |
 | Shared / Configuration | Common response/error handling and application configuration. |
 
 Module-level documentation is maintained alongside the relevant packages. See the READMEs in the corresponding module directories for implementation details.
@@ -86,9 +86,12 @@ Module-level documentation is maintained alongside the relevant packages. See th
 
 - Tenants register with the API and receive an API key.
 - The raw API key is returned to the tenant; a hash is persisted by the application.
-- Protected requests are authenticated using the tenant API key.
-- The authenticated tenant is made available to downstream request handling.
+- Protected requests provide the API key through the `X-API-KEY` request header.
+- Spring Security authenticates the key through a custom authentication filter and authentication provider.
+- The raw API key is not stored in the database; the application persists and verifies its hash.
+- The authenticated `Tenant` is stored in the Spring Security context and is available to downstream request handling.
 - Tenant-owned resources are accessed using tenant-scoped service and repository operations.
+- The API is stateless; protected endpoints require successful API-key authentication, while explicitly permitted endpoints (such as tenant registration and the health endpoint) remain accessible without an API key.
 
 ### Notification Management
 
@@ -117,11 +120,14 @@ When a notification includes a `userId`:
 
 If `userId` is absent, preference checking is skipped.
 
-### Tenant-Based Rate Limiting
+### Rate Limiting
 
-Notification creation is rate-limited using the tenant API key as the tenant identifier. The current implementation uses in-memory Bucket4j buckets.
+The API uses Bucket4j with in-memory buckets for request rate limiting:
 
-The rate limit is tenant-specific and protects the notification creation endpoint from excessive request volume.
+- Notification creation requests are limited per authenticated tenant, using the tenant API key to identify the tenant.
+- Tenant registration requests are rate-limited by client IP address.
+
+These limits help protect the API from excessive request volume. Because the buckets are held in application memory, their state is local to an API instance and is not shared across multiple instances. A distributed rate-limiting store is a possible future enhancement.
 
 ### Asynchronous Delivery
 
@@ -210,6 +216,8 @@ The configured topology includes:
 - Delivery queue: `notification.delivery.queue`
 - Routing key: `notification.delivery`
 
+The API declares its exchanges, queues, and bindings through Spring AMQP configuration. A startup runner explicitly initializes the configured topology through `AmqpAdmin`.
+
 The outbox publisher uses publisher confirms and retry scheduling. RabbitMQ publishing acceptance is separate from recipient delivery; delivery is completed asynchronously by the Worker.
 
 ## 10. Local Development Setup
@@ -266,7 +274,7 @@ The project uses:
 - MockMvc
 - Testcontainers
 
-Tests cover module-level business logic, API behavior, tenant isolation, notification preferences, outbox atomicity and claiming, RabbitMQ publishing, and Worker delivery/attempt handling.
+Tests cover module-level business logic, API behavior, tenant isolation, notification preferences, outbox atomicity and claiming, RabbitMQ publishing, and Worker delivery/attempt handling. The API integration tests also exercise the HTTP authentication path and verify that a tenant cannot retrieve another tenant's notification through the protected API.
 
 Run the API tests from the `notification-api` directory:
 
@@ -313,6 +321,7 @@ The channel model includes `EMAIL`, `SMS`, and `PUSH`, but email is the implemen
 Potential future enhancements include:
 
 - API-key rotation and revocation.
+- Distributed rate limiting so bucket state can be shared across multiple API instances.
 - More advanced tenant quotas and rate-limit configuration.
 - Additional notification channel providers.
 - Improved delivery observability and operational dashboards.

@@ -1,6 +1,7 @@
 package io.github.rochona.notificationsystem.notification;
 
 import io.github.rochona.notificationsystem.config.RateLimitProperties;
+import io.github.rochona.notificationsystem.config.SecurityConfig;
 import io.github.rochona.notificationsystem.notification.controller.NotificationController;
 import io.github.rochona.notificationsystem.notification.dto.NotificationRequestDTO;
 import io.github.rochona.notificationsystem.notification.dto.NotificationResponseDTO;
@@ -13,6 +14,8 @@ import io.github.rochona.notificationsystem.notification.service.NotificationSer
 import io.github.rochona.notificationsystem.ratelimit.RateLimiterService;
 import io.github.rochona.notificationsystem.tenant.exception.InvalidApiKeyException;
 import io.github.rochona.notificationsystem.tenant.model.Tenant;
+import io.github.rochona.notificationsystem.tenant.security.ApiKeyAuthenticationFilter;
+import io.github.rochona.notificationsystem.tenant.security.ApiKeyAuthenticationProvider;
 import io.github.rochona.notificationsystem.tenant.service.TenantAuthenticationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +24,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.*;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -40,6 +44,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(NotificationController.class)
 @EnableConfigurationProperties(RateLimitProperties.class)
+@Import({
+        SecurityConfig.class,
+        ApiKeyAuthenticationProvider.class
+})
 public class NotificationControllerTest {
 
     @Autowired
@@ -63,7 +71,7 @@ public class NotificationControllerTest {
         tenant.setId(1L);
         tenant.setName("Test Tenant");
 
-        when(tenantAuthenticationService.authenticate(any()))
+        when(tenantAuthenticationService.authenticate("test-api-key"))
                 .thenReturn(tenant);
 
         when(rateLimiterService.isAllowed(anyString(), any(RateLimitProperties.Policy.class))).thenReturn(true);
@@ -172,9 +180,6 @@ public class NotificationControllerTest {
         requestDTO.setUserId("testuser101");
         requestDTO.setChannel(NotificationChannel.EMAIL);
 
-        when(tenantAuthenticationService.authenticate(isNull()))
-                .thenThrow(new InvalidApiKeyException("API key is missing"));
-
         mockMvc.perform(post("/notifications/create")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(requestDTO)))
@@ -190,9 +195,6 @@ public class NotificationControllerTest {
         requestDTO.setRecipient("testRecipient@gmail.com");
         requestDTO.setUserId("testuser101");
         requestDTO.setChannel(NotificationChannel.EMAIL);
-
-        when(tenantAuthenticationService.authenticate(" "))
-                .thenThrow(new InvalidApiKeyException("API key is blank"));
 
         mockMvc.perform(post("/notifications/create")
                         .header("X-API-Key", " ")
