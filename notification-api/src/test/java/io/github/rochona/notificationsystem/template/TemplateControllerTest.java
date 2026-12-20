@@ -1,6 +1,7 @@
 package io.github.rochona.notificationsystem.template;
 
 import io.github.rochona.notificationsystem.config.RateLimitProperties;
+import io.github.rochona.notificationsystem.config.SecurityConfig;
 import io.github.rochona.notificationsystem.ratelimit.RateLimiterService;
 import io.github.rochona.notificationsystem.template.controller.TemplateController;
 import io.github.rochona.notificationsystem.template.dto.TemplateRequestDto;
@@ -12,6 +13,7 @@ import io.github.rochona.notificationsystem.template.exception.TemplateNameAlrea
 import io.github.rochona.notificationsystem.template.exception.TemplateNotFoundException;
 import io.github.rochona.notificationsystem.template.service.TemplateService;
 import io.github.rochona.notificationsystem.tenant.model.Tenant;
+import io.github.rochona.notificationsystem.tenant.security.ApiKeyAuthenticationProvider;
 import io.github.rochona.notificationsystem.tenant.service.TenantAuthenticationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +24,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.*;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -34,7 +37,6 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -44,6 +46,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(TemplateController.class)
 @EnableConfigurationProperties(RateLimitProperties.class)
+@Import({
+        SecurityConfig.class,
+        ApiKeyAuthenticationProvider.class
+})
 public class TemplateControllerTest {
 
     @Autowired

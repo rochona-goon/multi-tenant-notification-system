@@ -4,8 +4,13 @@ import io.github.rochona.notificationsystem.config.RateLimitProperties;
 import io.github.rochona.notificationsystem.tenant.model.Tenant;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.Duration;
 
@@ -42,13 +47,17 @@ class RateLimitInterceptorTest {
         response = mock(HttpServletResponse.class);
     }
 
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+    }
+
     @Test
     void shouldAllowRequestWhenTenantIsWithinRateLimit() throws Exception {
         Tenant tenant = new Tenant();
         tenant.setId(1L);
 
-        when(request.getAttribute("authenticatedTenant"))
-                .thenReturn(tenant);
+        authenticateTenant(tenant);
 
         when(rateLimiterService.isAllowed("TENANT:1", tenantPolicy))
                 .thenReturn(true);
@@ -68,8 +77,7 @@ class RateLimitInterceptorTest {
         Tenant tenant = new Tenant();
         tenant.setId(1L);
 
-        when(request.getAttribute("authenticatedTenant"))
-                .thenReturn(tenant);
+        authenticateTenant(tenant);
 
         when(rateLimiterService.isAllowed("TENANT:1", tenantPolicy))
                 .thenReturn(false);
@@ -89,8 +97,7 @@ class RateLimitInterceptorTest {
 
     @Test
     void shouldRejectRequestWhenTenantIsNotAuthenticated() throws Exception {
-        when(request.getAttribute("authenticatedTenant"))
-                .thenReturn(null);
+        SecurityContextHolder.clearContext();
 
         boolean result = rateLimitInterceptor.preHandle(request, response, new Object());
 
@@ -99,5 +106,15 @@ class RateLimitInterceptorTest {
         verifyNoInteractions(rateLimiterService);
 
         verify(response).sendError(401, "Tenant authentication required");
+    }
+
+    private void authenticateTenant(Tenant tenant) {
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+
+        context.setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(
+                        tenant, null, AuthorityUtils.NO_AUTHORITIES));
+
+        SecurityContextHolder.setContext(context);
     }
 }

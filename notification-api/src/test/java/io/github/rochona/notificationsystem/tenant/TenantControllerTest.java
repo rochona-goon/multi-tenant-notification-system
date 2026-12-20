@@ -1,11 +1,13 @@
 package io.github.rochona.notificationsystem.tenant;
 
 import io.github.rochona.notificationsystem.config.RateLimitProperties;
+import io.github.rochona.notificationsystem.config.SecurityConfig;
 import io.github.rochona.notificationsystem.ratelimit.RateLimiterService;
 import io.github.rochona.notificationsystem.tenant.controller.TenantController;
 import io.github.rochona.notificationsystem.tenant.dto.TenantRegistrationRequest;
 import io.github.rochona.notificationsystem.tenant.dto.TenantRegistrationResponse;
 import io.github.rochona.notificationsystem.tenant.model.Tenant;
+import io.github.rochona.notificationsystem.tenant.security.ApiKeyAuthenticationProvider;
 import io.github.rochona.notificationsystem.tenant.service.TenantAuthenticationService;
 import io.github.rochona.notificationsystem.tenant.service.TenantService;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -27,6 +30,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(TenantController.class)
 @EnableConfigurationProperties(RateLimitProperties.class)
+@Import({
+        SecurityConfig.class,
+        ApiKeyAuthenticationProvider.class
+})
 public class TenantControllerTest {
 
     @Autowired

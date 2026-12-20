@@ -1,6 +1,7 @@
 package io.github.rochona.notificationsystem.preference;
 
 import io.github.rochona.notificationsystem.config.RateLimitProperties;
+import io.github.rochona.notificationsystem.config.SecurityConfig;
 import io.github.rochona.notificationsystem.preference.controller.PreferenceController;
 import io.github.rochona.notificationsystem.preference.dto.PreferenceRequestDto;
 import io.github.rochona.notificationsystem.preference.dto.PreferenceResponseDto;
@@ -9,6 +10,7 @@ import io.github.rochona.notificationsystem.preference.model.Preference;
 import io.github.rochona.notificationsystem.preference.service.PreferenceService;
 import io.github.rochona.notificationsystem.ratelimit.RateLimiterService;
 import io.github.rochona.notificationsystem.tenant.model.Tenant;
+import io.github.rochona.notificationsystem.tenant.security.ApiKeyAuthenticationProvider;
 import io.github.rochona.notificationsystem.tenant.service.TenantAuthenticationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,6 +20,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.*;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -37,6 +40,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(PreferenceController.class)
 @EnableConfigurationProperties(RateLimitProperties.class)
+@Import({
+        SecurityConfig.class,
+        ApiKeyAuthenticationProvider.class
+})
 public class PreferenceControllerTest {
 
     @Autowired
