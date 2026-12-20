@@ -40,7 +40,6 @@ public class NotificationDeliveryStateService {
 
         if (notification.getStatus() == NotificationStatus.SUPPRESSED
                 || notification.getStatus() == NotificationStatus.SENT
-                || notification.getStatus() == NotificationStatus.DELIVERED
                 || notification.getStatus() == NotificationStatus.FAILED) {
 
             return new AttemptStartResult(AttemptStartStatus.ALREADY_COMPLETED, null);

@@ -39,8 +39,7 @@ public class NotificationDeliveryServiceImpl implements NotificationDeliveryServ
 
         // Guard against duplicate or unnecessary delivery.
         if (notification.getStatus() == NotificationStatus.SUPPRESSED
-                || notification.getStatus() == NotificationStatus.SENT
-                || notification.getStatus() == NotificationStatus.DELIVERED) {
+                || notification.getStatus() == NotificationStatus.SENT) {
             log.info("Skipping notification {} because its status is {}",
                     notificationId, notification.getStatus());
 

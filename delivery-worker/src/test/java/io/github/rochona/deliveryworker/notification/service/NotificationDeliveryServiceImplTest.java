@@ -188,7 +188,7 @@ class NotificationDeliveryServiceImplTest {
         notification.setId(notificationId);
         notification.setRecipient("test@example.com");
         notification.setChannel(NotificationChannel.EMAIL);
-        notification.setStatus(NotificationStatus.DELIVERED);
+        notification.setStatus(NotificationStatus.SENT);
 
         when(notificationRepository.findById(notificationId))
                 .thenReturn(Optional.of(notification));

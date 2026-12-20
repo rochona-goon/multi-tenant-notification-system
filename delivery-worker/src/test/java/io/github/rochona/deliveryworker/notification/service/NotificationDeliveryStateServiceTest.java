@@ -258,7 +258,7 @@ class NotificationDeliveryStateServiceTest {
 
         Notification notification = new Notification();
         notification.setId(notificationId);
-        notification.setStatus(NotificationStatus.DELIVERED);
+        notification.setStatus(NotificationStatus.SENT);
 
         when(notificationRepository.findByIdWithLock(notificationId))
                 .thenReturn(Optional.of(notification));

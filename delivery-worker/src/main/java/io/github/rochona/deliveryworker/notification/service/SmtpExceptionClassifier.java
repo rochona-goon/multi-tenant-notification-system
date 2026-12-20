@@ -76,10 +76,7 @@ public class SmtpExceptionClassifier {
         return null;
     }
 
-    private boolean hasCause(
-            Throwable exception,
-            Class<? extends Throwable> exceptionType
-    ) {
+    private boolean hasCause(Throwable exception, Class<? extends Throwable> exceptionType) {
 
         Throwable current = exception;
 
