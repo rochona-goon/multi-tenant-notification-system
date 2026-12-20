@@ -76,6 +76,8 @@ public class NotificationServiceImpl implements NotificationService {
             message = request.getMessage();
         }
 
+        validateRenderedContent(subject, message, htmlMessage);
+
 
         Notification notification = new Notification();
         notification.setSubject(subject);
@@ -214,5 +216,26 @@ public class NotificationServiceImpl implements NotificationService {
 
     private List<NotificationResponseDTO> toResponseDTO(List<Notification> notifications){
         return notifications.stream().map(this::toResponseDTO).toList();
+    }
+
+    private void validateRenderedContent(String subject, String message, String htmlMessage) {
+
+        if (subject != null && subject.length() > 255) {
+            throw new IllegalArgumentException(
+                    "Subject cannot exceed 255 characters"
+            );
+        }
+
+        if (message != null && message.length() > 10000) {
+            throw new IllegalArgumentException(
+                    "Message cannot exceed 10000 characters"
+            );
+        }
+
+        if (htmlMessage != null && htmlMessage.length() > 10000) {
+            throw new IllegalArgumentException(
+                    "HTML message cannot exceed 10000 characters"
+            );
+        }
     }
 }

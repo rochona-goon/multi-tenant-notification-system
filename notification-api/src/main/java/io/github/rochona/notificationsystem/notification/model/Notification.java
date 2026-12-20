@@ -20,8 +20,13 @@ public class Notification {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(length = 255)
     private String subject;
+
+    @Column(length = 255)
     private String recipient;
+
+    @Column(columnDefinition = "TEXT")
     private String message;
 
     @Column(name = "html_message", columnDefinition = "TEXT")

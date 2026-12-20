@@ -16,9 +16,10 @@ import java.util.Map;
 @ValidNotificationRequest
 public class NotificationRequestDTO {
 
+    @Size(max = 255, message = "Subject cannot exceed 255 characters")
     private String subject;
 
-//    @NotBlank(message = "Message must not be blank")
+    @Size(max = 10000, message = "Message cannot exceed 10000 characters")
     private String message;
 
     @Size(max = 100, message = "User ID cannot exceed 100 characters")
@@ -29,6 +30,7 @@ public class NotificationRequestDTO {
 
     @NotBlank(message = "Recipient must not be blank")
     @Email(message = "Please provide a valid email")
+    @Size(max = 255, message = "Recipient cannot exceed 255 characters")
     private String recipient;
 
     private Long templateId;
