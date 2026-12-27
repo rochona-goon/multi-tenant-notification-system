@@ -1,0 +1,147 @@
+
+name: Notification System CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  notification-api-ci:
+    name: Notification API - Build and Test
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: notification_system
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d notification_system"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      rabbitmq:
+        image: rabbitmq:4-management
+        env:
+          RABBITMQ_DEFAULT_USER: notification_user
+          RABBITMQ_DEFAULT_PASS: ci_rabbit_password
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: notification_system
+      DB_USERNAME: postgres
+      DB_PASSWORD: ci_test_password
+
+      RABBITMQ_HOST: localhost
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: notification_user
+      RABBITMQ_PASSWORD: ci_rabbit_password
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: notification-api/pom.xml
+
+      - name: Build and test Notification API
+        working-directory: notification-api
+        run: |
+          chmod +x mvnw
+          ./mvnw -B clean verify
+
+  delivery-worker-ci:
+    name: Delivery Worker - Build and Test
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: notification_system
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d notification_system"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      rabbitmq:
+        image: rabbitmq:4-management
+        env:
+          RABBITMQ_DEFAULT_USER: notification_user
+          RABBITMQ_DEFAULT_PASS: ci_rabbit_password
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      mailpit:
+        image: axllent/mailpit:latest
+        ports:
+          - 1025:1025
+          - 8025:8025
+
+    env:
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: notification_system
+      DB_USERNAME: postgres
+      DB_PASSWORD: ci_test_password
+
+      RABBITMQ_HOST: localhost
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: notification_user
+      RABBITMQ_PASSWORD: ci_rabbit_password
+
+      SMTP_HOST: localhost
+      SMTP_PORT: 1025
+      SMTP_AUTH: false
+      SMTP_STARTTLS: false
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: delivery-worker/pom.xml
+
+      - name: Build and test Delivery Worker
+        working-directory: delivery-worker
+        run: |
+          chmod +x mvnw
+          ./mvnw -B clean verify

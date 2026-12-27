@@ -6,25 +6,34 @@ import io.github.rochona.deliveryworker.notification.exception.RetryableDelivery
 import org.eclipse.angus.mail.smtp.SMTPAddressFailedException;
 import org.eclipse.angus.mail.smtp.SMTPSendFailedException;
 import org.springframework.mail.MailAuthenticationException;
+import org.springframework.mail.MailSendException;
 import org.springframework.stereotype.Component;
 
 import java.net.ConnectException;
 import java.net.SocketTimeoutException;
-import java.net.UnknownHostException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Set;
 
 @Component
 public class SmtpExceptionClassifier {
 
     public RuntimeException classify(Long notificationId, Throwable exception) {
 
-        if (hasCause(exception, MailAuthenticationException.class)) {
+        // Spring's JavaMailSenderImpl wraps per-message SMTP errors in a MailSendException
+        // that has no cause, so they are collected explicitly here.
+        List<Throwable> failures = collectFailures(exception);
+
+        if (hasCause(failures, MailAuthenticationException.class)) {
             return new NonRetryableDeliveryException(
                     "SMTP authentication failed for notification: " + notificationId,
                     exception
             );
         }
 
-        Integer smtpResponseCode = findSmtpResponseCode(exception);
+        Integer smtpResponseCode = findSmtpResponseCode(failures);
 
         if (smtpResponseCode != null) {
 
@@ -41,8 +50,8 @@ public class SmtpExceptionClassifier {
             );
         }
 
-        if (hasCause(exception, ConnectException.class)
-                || hasCause(exception, SocketTimeoutException.class)) {
+        if (hasCause(failures, ConnectException.class)
+                || hasCause(failures, SocketTimeoutException.class)) {
 
             return new RetryableDeliveryException(
                     "Temporary SMTP network failure for notification: " + notificationId,
@@ -56,39 +65,57 @@ public class SmtpExceptionClassifier {
         );
     }
 
-    private Integer findSmtpResponseCode(Throwable exception) {
+    private Integer findSmtpResponseCode(List<Throwable> failures) {
 
-        Throwable current = exception;
+        for (Throwable failure : failures) {
 
-        while (current != null) {
-
-            if (current instanceof SMTPAddressFailedException smtpException) {
+            if (failure instanceof SMTPAddressFailedException smtpException) {
                 return smtpException.getReturnCode();
             }
 
-            if (current instanceof SMTPSendFailedException smtpException) {
+            if (failure instanceof SMTPSendFailedException smtpException) {
                 return smtpException.getReturnCode();
             }
-
-            current = current.getCause();
         }
 
         return null;
     }
 
-    private boolean hasCause(Throwable exception, Class<? extends Throwable> exceptionType) {
+    private boolean hasCause(List<Throwable> failures, Class<? extends Throwable> exceptionType) {
 
-        Throwable current = exception;
+        return failures.stream().anyMatch(exceptionType::isInstance);
+    }
 
-        while (current != null) {
+    /**
+     * Flattens an exception into every throwable that may explain the failure: the cause
+     * chain, plus the per-message exceptions held by any MailSendException.
+     */
+    private List<Throwable> collectFailures(Throwable root) {
 
-            if (exceptionType.isInstance(current)) {
-                return true;
+        List<Throwable> failures = new ArrayList<>();
+        Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        collectFailures(root, failures, visited);
+
+        return failures;
+    }
+
+    private void collectFailures(Throwable start, List<Throwable> failures, Set<Throwable> visited) {
+
+        Throwable current = start;
+
+        // "visited" protects against cyclic cause chains.
+        while (current != null && visited.add(current)) {
+
+            failures.add(current);
+
+            if (current instanceof MailSendException mailSendException) {
+                for (Exception failedMessage : mailSendException.getFailedMessages().values()) {
+                    collectFailures(failedMessage, failures, visited);
+                }
             }
 
             current = current.getCause();
         }
-
-        return false;
     }
 }

@@ -28,6 +28,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.*;
@@ -129,8 +130,8 @@ class OutboxEventClaimIntegrationTest {
 
         assertEquals(OutboxEventStatus.PROCESSING, claimedFromDatabase.getStatus());
 
-        Instant earliestExpectedLease = beforeClaim.plusSeconds(120);
-        Instant latestExpectedLease = afterClaim.plusSeconds(120);
+        Instant earliestExpectedLease = beforeClaim.truncatedTo(ChronoUnit.MICROS).plusSeconds(120);
+        Instant latestExpectedLease = afterClaim.truncatedTo(ChronoUnit.MICROS).plusSeconds(120);
 
         assertTrue(!claimedFromDatabase.getLockedUntil().isBefore(earliestExpectedLease),
                 "Lease should be at least 120 seconds from claim start");
@@ -300,27 +301,23 @@ class OutboxEventClaimIntegrationTest {
         assertEquals(notificationId, claimedEvent.notificationId());
 
         // Assert: the lease and attempt count were updated in PostgreSQL
-        OutboxEvent reclaimedEvent =
-                outboxEventRepository.findById(eventId).orElseThrow();
+        OutboxEvent reclaimedEvent = outboxEventRepository.findById(eventId).orElseThrow();
 
-        assertEquals(
-                OutboxEventStatus.PROCESSING,
-                reclaimedEvent.getStatus()
-        );
+        assertEquals(OutboxEventStatus.PROCESSING, reclaimedEvent.getStatus());
 
         assertNotNull(reclaimedEvent.getLockedUntil());
 
         Instant lockedUntil = reclaimedEvent.getLockedUntil();
 
         assertFalse(
-                lockedUntil.isBefore(beforeClaim.plusSeconds(120)),
+                lockedUntil.isBefore(beforeClaim.truncatedTo(ChronoUnit.MICROS).plusSeconds(120)),
                 "dbLockedUntil=" + lockedUntil
                         + ", claimedDtoLockedUntil=" + claimedEvent.lockedUntil()
                         + ", beforeClaim=" + beforeClaim
         );
 
         assertFalse(
-                lockedUntil.isAfter(afterClaim.plusSeconds(120)),
+                lockedUntil.isAfter(afterClaim.truncatedTo(ChronoUnit.MICROS).plusSeconds(120)),
                 "lockedUntil=" + lockedUntil + ", afterClaim=" + afterClaim
         );
 

@@ -1,5 +1,9 @@
 
 services:
+
+  # ==========================================
+  # RabbitMQ
+  # ==========================================
   rabbitmq:
     image: rabbitmq:4-management
     container_name: notification-rabbitmq
@@ -24,5 +28,128 @@ services:
 
     restart: unless-stopped
 
+
+  # ==========================================
+  # PostgreSQL
+  # ==========================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: notification-postgres
+
+    ports:
+      - "127.0.0.1:5433:5432"
+
+    environment:
+      POSTGRES_DB: notification_system
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d notification_system"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    restart: unless-stopped
+
+
+  # ==========================================
+  # Mailpit
+  # ==========================================
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: notification-mailpit
+
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
+    restart: unless-stopped
+
+
+  # ==========================================
+  # Notification API
+  # ==========================================
+  notification-api:
+    image: notification-api:local
+    container_name: notification-api
+
+    build:
+      context: ./notification-api
+      dockerfile: Dockerfile
+
+    ports:
+      - "127.0.0.1:8080:8080"
+
+
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: notification_system
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:?RABBITMQ_USERNAME is required}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+    restart: unless-stopped
+
+
+
+  # ==========================================
+  # Delivery Worker
+  # ==========================================
+  delivery-worker:
+    image: delivery-worker:local
+    container_name: delivery-worker
+
+    build:
+      context: ./delivery-worker
+      dockerfile: Dockerfile
+
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: notification_system
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:?RABBITMQ_USERNAME is required}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}
+
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_AUTH: "false"
+      SMTP_STARTTLS: "false"
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+
+    restart: unless-stopped
+
+
+
+# ==========================================
+# Persistent Volumes
+# ==========================================
 volumes:
   rabbitmq_data:
+  postgres_data:
