@@ -13,14 +13,14 @@ import tools.jackson.databind.JsonNode;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
-
 @SpringBootTest(
         classes = SmtpEmailSenderIntegrationTest.MailTestConfiguration.class,
         properties = {
                 "spring.mail.host=localhost",
                 "spring.mail.port=1025",
                 "spring.mail.properties.mail.smtp.auth=false",
-                "spring.mail.properties.mail.smtp.starttls.enable=false"
+                "spring.mail.properties.mail.smtp.starttls.enable=false",
+                "notification.rabbitmq.listener.enabled=false"
         }
 )
 class SmtpEmailSenderIntegrationTest {
