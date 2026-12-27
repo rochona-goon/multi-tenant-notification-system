@@ -140,6 +140,16 @@ jobs:
           cache: maven
           cache-dependency-path: delivery-worker/pom.xml
 
+      - name: Run database migrations
+        working-directory: notification-api
+        run: |
+          chmod +x mvnw
+          ./mvnw -B flyway:migrate \
+            -Dflyway.url="jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}" \
+            -Dflyway.user="${DB_USERNAME}" \
+            -Dflyway.password="${DB_PASSWORD}" \
+            -Dflyway.locations=filesystem:src/main/resources/db/migration
+
       - name: Build and test Delivery Worker
         working-directory: delivery-worker
         run: |
