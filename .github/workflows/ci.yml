@@ -160,6 +160,11 @@ jobs:
   docker-build:
     name: Build Docker Images
     runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: write
+
     needs:
       - notification-api-ci
       - delivery-worker-ci
@@ -171,13 +176,23 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      - name: Log in to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Build Notification API image
         uses: docker/build-push-action@v6
         with:
           context: ./notification-api
           file: ./notification-api/Dockerfile
-          push: false
-          tags: notification-api:ci
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/notification-api:latest
+            ghcr.io/${{ github.repository_owner }}/notification-api:${{ github.sha }}
           cache-from: type=gha,scope=notification-api
           cache-to: type=gha,mode=max,scope=notification-api
 
@@ -186,7 +201,9 @@ jobs:
         with:
           context: ./delivery-worker
           file: ./delivery-worker/Dockerfile
-          push: false
-          tags: delivery-worker:ci
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/delivery-worker:latest
+            ghcr.io/${{ github.repository_owner }}/delivery-worker:${{ github.sha }}
           cache-from: type=gha,scope=delivery-worker
           cache-to: type=gha,mode=max,scope=delivery-worker
