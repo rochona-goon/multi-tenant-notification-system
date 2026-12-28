@@ -164,8 +164,6 @@ public class PreferenceServiceImplTest {
         assertTrue(result.isEmailEnabled());
         assertFalse(result.isPushEnabled());
         assertFalse(result.isSmsEnabled());
-        fail("Intentional failure to test CI pipeline");
-
 
         // Verify the call
 
